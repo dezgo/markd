@@ -254,6 +254,7 @@ under 2%, complaints under 0.1%.
 
 Mail sent or BCC'd to `<when>@fu.appfoundry.cc` (`3days@`, `fri3pm@`, `dec15@`…) from a verified
 Markd account's own address becomes a todo that is emailed back at that time and ticks itself off.
+Add `keep` to the address (`3days-keep@`) to leave the todo open instead of ticking it.
 Replying to the reminder with a time on the first line snoozes it (`snooze-<id>@` is its Reply-To).
 Code: `followups.py` (receive/send) and `followup_time.py` (the time words).
 

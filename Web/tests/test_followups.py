@@ -261,3 +261,36 @@ def test_snooze_of_someone_elses_todo_is_refused(inbox, flask_app):
 def test_html_only_email_is_read_as_text():
     from followups import html_to_text
     assert html_to_text("<style>x{}</style><p>Hello</p><p>Bob &amp; Sue</p>") == "Hello\nBob & Sue"
+
+
+def test_keep_address_stays_open_and_sends_once(inbox, flask_app, monkeypatch):
+    from models import Todo
+    assert inbox.receive("e1", "1min-keep@fu.appfoundry.cc") == "created"
+    t = _todos(flask_app)[0]
+    with flask_app.app_context():
+        assert Todo.query.get(t["id"]).email_keep is True
+
+    _run_cron(flask_app, monkeypatch, t["due_at"] + timedelta(seconds=5))
+    assert len(inbox.sent) == 1
+    assert "still open" in inbox.sent[0]["html"]
+    assert _todos(flask_app)[0]["done"] is False
+
+    # Left open, but not mailed again every minute.
+    _run_cron(flask_app, monkeypatch, t["due_at"] + timedelta(minutes=1))
+    assert len(inbox.sent) == 1
+
+
+@pytest.mark.parametrize("addr", ["keep-3days", "3days.keep", "tomorrow9am-keep"])
+def test_keep_works_in_any_position(inbox, flask_app, addr):
+    assert inbox.receive("e1", f"{addr}@fu.appfoundry.cc") == "created"
+
+
+def test_keep_reminder_can_be_snoozed_and_stays_keep(inbox, flask_app, monkeypatch):
+    from models import Todo
+    inbox.receive("e1", "1min-keep@fu.appfoundry.cc")
+    t = _todos(flask_app)[0]
+    _run_cron(flask_app, monkeypatch, t["due_at"] + timedelta(seconds=5))
+    assert inbox.receive("e2", f"snooze-{t['id']}@fu.appfoundry.cc", text="2days") == "snoozed"
+    with flask_app.app_context():
+        todo = Todo.query.get(t["id"])
+        assert todo.email_followup and todo.email_keep and not todo.done

@@ -100,6 +100,9 @@ class Todo(db.Model):
     # its owner when due and then ticks itself off. email_message_id is the
     # original email's Message-ID, so the reminder threads with it.
     email_followup = db.Column(db.Boolean, default=False, nullable=False)
+    # Sent to a "-keep" address: emailed back but left open rather than ticked.
+    # email_followup is cleared once it has been sent, so it goes out only once.
+    email_keep = db.Column(db.Boolean, default=False, nullable=False)
     email_message_id = db.Column(db.String(998), nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(

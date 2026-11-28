@@ -7,7 +7,8 @@ Flow:
   2. The sender must be a verified Markd user and the mail must pass DKIM or
      DMARC, so nobody else can put things on someone's list. Mail from anyone
      else is dropped without a reply: answering unknown senders is backscatter.
-  3. The address says when (followup_time.py). snooze-<id>@ is the Reply-To of
+  3. The address says when (followup_time.py). "keep" in it (3days-keep@)
+     leaves the todo open after it is emailed back instead of ticking it. snooze-<id>@ is the Reply-To of
      a reminder email, and the first line of the reply says when to bring it
      back again.
   4. send_due() runs inside the per-minute notifications cron, after the push
@@ -33,6 +34,8 @@ from models import InboundEmail, Todo, User, UserSettings
 MAX_NOTES = 20000
 LIMIT_INBOUND_PER_USER_DAY = (100, timedelta(days=1))
 _SNOOZE_RE = re.compile(r"^snooze-(\d+)$")
+# "keep" anywhere in the address as its own word: 3days-keep@, keep-fri3pm@, 2h.keep@
+_KEEP_RE = re.compile(r"(^|[-_.+])keep(?=[-_.+]|$)")
 _FWD_RE = re.compile(r"^\s*((fwd?|fw|re)\s*:\s*)+", re.I)
 
 
@@ -176,15 +179,16 @@ def _process(email_id, data) -> str:
     if snooze:
         return _snooze(user, int(snooze[1]), email, now)
 
-    when = followup_time.parse_when(local, now)
+    keep = bool(_KEEP_RE.search(local))
+    when = followup_time.parse_when(_KEEP_RE.sub(r"\1", local).strip("-_.+"), now)
     if when is None:
         _reply_cant_read(user, email, f"{local}@{FOLLOWUP_DOMAIN}")
         return "unparsed"
-    _create(user, email, local, when)
+    _create(user, email, local, when, keep)
     return "created"
 
 
-def _create(user, email, local, when):
+def _create(user, email, local, when, keep=False):
     subject = (email.get("subject") or "").strip()
     title = _FWD_RE.sub("", subject).strip() or "(no subject)"
     lines = [f"Email reminder ({local}@{FOLLOWUP_DOMAIN})"]
@@ -201,6 +205,7 @@ def _create(user, email, local, when):
     db.session.add(Todo(
         user_id=user.id, title=title[:500], notes=notes, due_at=due_at,
         email_followup=True,
+        email_keep=keep,
         email_message_id=(email.get("message_id") or "")[:998] or None,
     ))
     db.session.commit()
@@ -258,7 +263,7 @@ def reminder_email(todo) -> str:
     notes = html.escape(todo.notes or "")
     return _layout(f"""
 <p style="margin:0 0 4px;font-size:18px;font-weight:600;">{html.escape(todo.title)}</p>
-<p style="margin:0 0 16px;color:#6b7280;font-size:13px;">Your Markd reminder. It's been ticked off.</p>
+<p style="margin:0 0 16px;color:#6b7280;font-size:13px;">Your Markd reminder. {"It's still open in Markd until you tick it." if todo.email_keep else "It's been ticked off."}</p>
 <div style="white-space:pre-wrap;border-left:3px solid #6366f1;padding:4px 0 4px 12px;margin:0 0 20px;">{notes}</div>
 <p style="margin:0;color:#6b7280;font-size:13px;">To bring it back later, reply with a time on the first line
 (e.g. <b>2days</b>, <b>tomorrow 9am</b>, <b>fri 3pm</b>).</p>""")
@@ -286,9 +291,13 @@ def send_due(now_utc, log=_log):
                    reply_to=f"snooze-{todo.id}@{FOLLOWUP_DOMAIN}",
                    in_reply_to=todo.email_message_id)
         if ok:
-            todo.done = True
             todo.notified_at = todo.notified_at or now_utc
-            log(f"  email reminder {todo.id} '{todo.title}' -> user {user.id}, ticked off")
+            if todo.email_keep:
+                todo.email_followup = False  # sent once; stays open as a normal task
+                log(f"  email reminder {todo.id} '{todo.title}' -> user {user.id}, kept open")
+            else:
+                todo.done = True
+                log(f"  email reminder {todo.id} '{todo.title}' -> user {user.id}, ticked off")
         else:
             log(f"  email reminder {todo.id} send failed, will retry")
     db.session.commit()

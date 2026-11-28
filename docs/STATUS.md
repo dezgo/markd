@@ -18,9 +18,10 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live and stable at **v76** (2026-11-28).
+Live and stable at **v77** (2026-11-28).
 
 Recent:
+- v77: `keep` in a reminder address (`3days-keep@`) leaves the task open after it is emailed back
 - v76: email reminders (`3days@fu.appfoundry.cc`), FollowUpThen-style. Replying with a time snoozes.
 - v75: web addresses in a task's title or notes are tappable links (open in a new tab)
 - v74: a task due in the same minute as the overdue nag folds into the nag

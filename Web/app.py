@@ -28,7 +28,7 @@ from scheduling import parse_hhmm
 # when the app starts and exposed via /version for the client-side staleness
 # check. deploy.sh greps this line to confirm a deploy actually took, so it
 # stays a plain literal in this file.
-APP_VERSION = "v76"
+APP_VERSION = "v77"
 
 
 
@@ -92,6 +92,7 @@ def _bootstrap_schema():
         "notified_at":         "DATETIME",
         "user_id":             "INTEGER",
         "email_followup":      "BOOLEAN NOT NULL DEFAULT 0",
+        "email_keep":          "BOOLEAN NOT NULL DEFAULT 0",
         "email_message_id":    "VARCHAR(998)",
     })
     _ensure_columns("push_subscriptions", {

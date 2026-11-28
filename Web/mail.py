@@ -31,7 +31,8 @@ def _hours(n: int) -> str:
     return "1 hour" if n == 1 else f"{n} hours"
 
 
-def send_email(to: str, subject: str, html: str):
+def send_email(to: str, subject: str, html: str, reply_to: str = None,
+               headers: dict = None, text: str = None):
     """Single choke point for outbound mail.
 
     Every send passes the suppression list and the global hourly cap, so no code
@@ -54,7 +55,14 @@ def send_email(to: str, subject: str, html: str):
         return False
 
     try:
-        resend.Emails.send({"from": EMAIL_FROM, "to": [to], "subject": subject, "html": html})
+        params = {"from": EMAIL_FROM, "to": [to], "subject": subject, "html": html}
+        if text:
+            params["text"] = text
+        if reply_to:
+            params["reply_to"] = reply_to
+        if headers:
+            params["headers"] = headers
+        resend.Emails.send(params)
         antispam.record_event("mail:global")
         return True
     except Exception as e:

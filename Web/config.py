@@ -49,6 +49,11 @@ RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 EMAIL_FROM = os.environ.get("EMAIL_FROM", "Markd <markd@mail.appfoundry.cc>")
 RESEND_WEBHOOK_SECRET = os.environ.get("RESEND_WEBHOOK_SECRET", "")
 
+# --- Email reminders: mail sent to <when>@FOLLOWUP_DOMAIN becomes a todo that
+# --- is emailed back at that time. Resend receives it and calls the same
+# --- webhook as bounces. See followups.py.
+FOLLOWUP_DOMAIN = os.environ.get("FOLLOWUP_DOMAIN", "fu.appfoundry.cc").strip().lower()
+
 # --- One-time bootstrap of the first account, when converting a fresh install
 # --- from the old single-password app. Read once and then irrelevant.
 INITIAL_ADMIN_EMAIL = os.environ.get("INITIAL_ADMIN_EMAIL", "").strip().lower()

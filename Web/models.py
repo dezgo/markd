@@ -96,6 +96,11 @@ class Todo(db.Model):
     recurrence_unit = db.Column(db.String(20), nullable=True)
     recurrence_days = db.Column(db.String(15), nullable=True)  # CSV of JS weekday nums (Sun=0..Sat=6)
     notified_at = db.Column(db.DateTime, nullable=True)
+    # Email reminders (followups.py). An email_followup todo is mailed back to
+    # its owner when due and then ticks itself off. email_message_id is the
+    # original email's Message-ID, so the reminder threads with it.
+    email_followup = db.Column(db.Boolean, default=False, nullable=False)
+    email_message_id = db.Column(db.String(998), nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(
         db.DateTime,
@@ -129,6 +134,19 @@ class Todo(db.Model):
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
         }
+
+
+class InboundEmail(db.Model):
+    """One row per received email already handled, keyed by Resend's id.
+
+    Resend retries a webhook it thinks failed, so without this one email could
+    become two reminders.
+    """
+    __tablename__ = "inbound_emails"
+
+    email_id = db.Column(db.String(64), primary_key=True)
+    outcome = db.Column(db.String(32), nullable=True)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
 class PushSubscription(db.Model):

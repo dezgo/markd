@@ -10,16 +10,18 @@
 A to-do / reminders app. Tasks with due dates and times, notes, and repeats (every N days/weeks,
 chosen weekdays, last or second-last weekday of the month, last day of the month). Push
 notifications when a task falls due, plus an overdue nag. They're always bundled, never more than
-one push at a time. Multi-user accounts (email + password). There's also a REST API (`X-API-Key`)
+one push at a time. Email reminders: mail sent to `3days@fu.appfoundry.cc` (any time word) becomes a
+task that's emailed back when due and ticks itself off (`followups.py`). Multi-user accounts (email + password). There's also a REST API (`X-API-Key`)
 for other tools to add tasks.
 
 Used by Derek and a handful of family members.
 
 ## Current State
 
-Live and stable at **v75** (2026-11-09).
+Live and stable at **v76** (2026-11-28).
 
 Recent:
+- v76: email reminders (`3days@fu.appfoundry.cc`), FollowUpThen-style. Replying with a time snoozes.
 - v75: web addresses in a task's title or notes are tappable links (open in a new tab)
 - v74: a task due in the same minute as the overdue nag folds into the nag
 - v71–v73: "last day of month" repeat; monthly repeats now actually come back after being ticked
@@ -34,6 +36,9 @@ Deploy runbook: `Web/deploy/README.md`.
 
 ## To Do
 
+- [ ] Email reminders need the one-off Resend receiving setup (`Web/deploy/README.md`, "Email
+  reminders"): add `fu.appfoundry.cc` in Resend with receiving on, its MX in Cloudflare, and
+  `email.received` on the existing webhook. Then send a real test to `1min@`.
 - [ ] Done tasks can't be duplicated. Done rows aren't tappable, so there's no way to redo a finished
   task from it. Needs a visible way in, not a hidden tap target.
 - [ ] `deploy.sh`'s "only deploy from main" guard has never been tested end to end on prod.

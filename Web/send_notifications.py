@@ -14,6 +14,7 @@ cronlib.exit_unless_push_configured()
 from app import app
 from database import db
 from models import PushSubscription, Todo
+import followups
 import scheduling
 from overdue import users_with_nag_due_now
 from push import due_payload, send_to_user
@@ -42,38 +43,44 @@ def run():
         ).count()
         sub_count = PushSubscription.query.count()
         log(f"run: {pending} scheduled, {len(to_notify)} due, {sub_count} sub(s) total")
-        if not to_notify:
-            return
+        if to_notify:
+            _push_due(to_notify, now_utc)
 
-        # A user whose overdue nag fires this minute gets these tasks inside
-        # it instead (overdue.py). Left unmarked, so if the nag does not take
-        # them they go out on their own next minute.
-        held = users_with_nag_due_now(now_utc)
+        # After the push, so an email reminder still pings before it ticks
+        # itself off. See followups.py.
+        followups.send_due(now_utc, log=log)
 
-        by_user = defaultdict(list)
-        for todo in to_notify:
-            if todo.user_id in held:
-                continue
-            by_user[todo.user_id].append(todo)
-        for user_id in held & {t.user_id for t in to_notify}:
-            log(f"  user {user_id}: held for this minute's overdue nag")
 
-        for user_id, todos in by_user.items():
-            delivered, total = send_to_user(
-                user_id, due_payload(todos, now_utc),
-                # A task due at a chosen time is allowed to wake the device.
-                urgency="high", log=log,
-            )
-            # Mark notified only if it actually went somewhere, or there was
-            # nowhere to send it. Subscriptions existing but all failing is
-            # transient, so leave it unmarked and retry next tick.
-            if delivered > 0 or total == 0:
-                for t in todos:
-                    t.notified_at = now_utc
-            titles = ", ".join(f"'{t.title}'" for t in todos)
-            log(f"  user {user_id}: {len(todos)} todo(s) [{titles}] -> {delivered}/{total} sub(s)")
+def _push_due(to_notify, now_utc):
+    # A user whose overdue nag fires this minute gets these tasks inside
+    # it instead (overdue.py). Left unmarked, so if the nag does not take
+    # them they go out on their own next minute.
+    held = users_with_nag_due_now(now_utc)
 
-        db.session.commit()
+    by_user = defaultdict(list)
+    for todo in to_notify:
+        if todo.user_id in held:
+            continue
+        by_user[todo.user_id].append(todo)
+    for user_id in held & {t.user_id for t in to_notify}:
+        log(f"  user {user_id}: held for this minute's overdue nag")
+
+    for user_id, todos in by_user.items():
+        delivered, total = send_to_user(
+            user_id, due_payload(todos, now_utc),
+            # A task due at a chosen time is allowed to wake the device.
+            urgency="high", log=log,
+        )
+        # Mark notified only if it actually went somewhere, or there was
+        # nowhere to send it. Subscriptions existing but all failing is
+        # transient, so leave it unmarked and retry next tick.
+        if delivered > 0 or total == 0:
+            for t in todos:
+                t.notified_at = now_utc
+        titles = ", ".join(f"'{t.title}'" for t in todos)
+        log(f"  user {user_id}: {len(todos)} todo(s) [{titles}] -> {delivered}/{total} sub(s)")
+
+    db.session.commit()
 
 
 if __name__ == "__main__":

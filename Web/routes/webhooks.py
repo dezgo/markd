@@ -1,4 +1,5 @@
-"""Resend delivery webhook — bounce and complaint suppression."""
+"""Resend webhook — bounce and complaint suppression, and received mail for
+email reminders (followups.py)."""
 
 import base64
 import hashlib
@@ -10,6 +11,7 @@ from datetime import datetime, timezone
 from flask import Blueprint, abort, jsonify, request
 
 import antispam
+import followups
 from accounts import delete_user
 from config import RESEND_WEBHOOK_SECRET
 from database import db
@@ -74,6 +76,10 @@ def resend_webhook():
 
     event_type = event.get("type", "")
     data = event.get("data") or {}
+
+    if event_type == "email.received":
+        return jsonify({"ok": True, "action": followups.handle_received(data)})
+
     recipients = data.get("to") or []
     if isinstance(recipients, str):
         recipients = [recipients]

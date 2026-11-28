@@ -250,6 +250,27 @@ Reputation itself is visible in Resend's dashboard (bounce and complaint rates)
 and, if you add the domain, Google Postmaster Tools. Bounce rate wants to be
 under 2%, complaints under 0.1%.
 
+## Email reminders (fu.appfoundry.cc)
+
+Mail sent or BCC'd to `<when>@fu.appfoundry.cc` (`3days@`, `fri3pm@`, `dec15@`…) from a verified
+Markd account's own address becomes a todo that is emailed back at that time and ticks itself off.
+Replying to the reminder with a time on the first line snoozes it (`snooze-<id>@` is its Reply-To).
+Code: `followups.py` (receive/send) and `followup_time.py` (the time words).
+
+Resend does the receiving. One-off setup:
+
+1. Resend → Domains → add `fu.appfoundry.cc`, turn **Receiving** on (sending can stay off).
+2. Add the records Resend shows (the MX at minimum) in Cloudflare, then verify in Resend.
+3. Resend → Webhooks → the existing `/webhooks/resend` endpoint → also subscribe to `email.received`.
+   (The free plan allows one webhook endpoint, which is why it shares the bounce endpoint.)
+
+If Resend won't take another domain, turn Receiving on for `mail.appfoundry.cc` instead and set
+`FOLLOWUP_DOMAIN=mail.appfoundry.cc` in `Web/.env`, then `systemctl restart markd`.
+
+Mail from anyone without a verified account, or failing DKIM/DMARC, is dropped without a reply.
+Outcomes are logged by the web app (`followups: <id>: created|unknown-sender|…`) and sends by the
+due cron in `/var/log/markd/notifications.log`.
+
 ## API usage
 
 ```bash

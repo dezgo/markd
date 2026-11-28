@@ -36,9 +36,6 @@ Deploy runbook: `Web/deploy/README.md`.
 
 ## To Do
 
-- [ ] Email reminders need the one-off Resend receiving setup (`Web/deploy/README.md`, "Email
-  reminders"): add `fu.appfoundry.cc` in Resend with receiving on, its MX in Cloudflare, and
-  `email.received` on the existing webhook. Then send a real test to `1min@`.
 - [ ] Done tasks can't be duplicated. Done rows aren't tappable, so there's no way to redo a finished
   task from it. Needs a visible way in, not a hidden tap target.
 - [ ] `deploy.sh`'s "only deploy from main" guard has never been tested end to end on prod.

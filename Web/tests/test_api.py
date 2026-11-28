@@ -377,3 +377,40 @@ def test_settings_validation(client):
     assert patch({"overdue_check_time": "07:30"}).status_code == 200
     assert patch({"timezone": "Australia/Sydney"}).status_code == 200
     assert patch({"theme": "mint"}).get_json()["theme"] == "mint"
+
+
+# ---------------------------------------------------------------------------
+# Reminders after a reschedule
+# ---------------------------------------------------------------------------
+
+def _notified_at(flask_app, tid):
+    from database import db
+    from models import Todo
+    with flask_app.app_context():
+        return db.session.get(Todo, tid).notified_at
+
+
+def _mark_notified(flask_app, tid):
+    from datetime import datetime, timezone
+    from database import db
+    from models import Todo
+    with flask_app.app_context():
+        db.session.get(Todo, tid).notified_at = datetime.now(timezone.utc)
+        db.session.commit()
+
+
+def test_moving_a_notified_task_rearms_its_reminder(api, flask_app):
+    tid = api.post("/todos", {"title": "t", "due_date": "2026-11-27",
+                              "due_time": "00:51"}).get_json()["id"]
+    _mark_notified(flask_app, tid)
+    api.patch(f"/todos/{tid}", {"due_date": "2026-11-30", "due_time": "00:30"})
+    assert _notified_at(flask_app, tid) is None
+
+
+def test_resending_the_same_time_keeps_it_notified(api, flask_app):
+    tid = api.post("/todos", {"title": "t", "due_date": "2026-11-27",
+                              "due_time": "00:51"}).get_json()["id"]
+    _mark_notified(flask_app, tid)
+    api.patch(f"/todos/{tid}", {"title": "renamed", "due_date": "2026-11-27",
+                                "due_time": "00:51"})
+    assert _notified_at(flask_app, tid) is not None

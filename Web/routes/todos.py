@@ -200,8 +200,14 @@ def update_todo(todo_id):
             due_date, due_time = _read_due(data)
         except _BadRequest as e:
             return jsonify({"error": e.message}), 400
+        old_due_at = todo.due_at
         todo.due_at, todo.due_on = _resolve_due(
             due_date, due_time, todo.recurrence_unit, todo.recurrence_days, tz)
+        # A moved task gets a fresh reminder. Without this, a task whose push
+        # had already gone out stayed silent at its new time forever. Clients
+        # resend the unchanged pair on every edit, so only reset on a real move.
+        if todo.due_at != old_due_at:
+            todo.notified_at = None
 
     # Also reachable when the recurrence itself was what changed, so the
     # block above never ran.

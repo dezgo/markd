@@ -14,6 +14,15 @@ one push at a time. Email reminders: mail sent to `3days@fu.appfoundry.cc` (any 
 task that's emailed back when due and ticks itself off (`followups.py`). Multi-user accounts (email + password). There's also a REST API (`X-API-Key`)
 for other tools to add tasks.
 
+**AI-assistant connector (v79, 2026-12-04):** `https://markd.appfoundry.cc/mcp` lets Claude and
+ChatGPT list, add, edit and tick off todos (no delete), signing in through Markd's own OAuth
+(`oauth.py`, `routes/oauth.py`, consent page `templates/oauth_consent.html`). Tools in
+`mcp_tools.py` take and return the owner's LOCAL date/time and convert to the API's UTC pair; writes
+go through `create_for`/`update_for` in `routes/todos.py`, the same code as the REST API. A
+retried add within 10 minutes returns the todo it already made. Settings → AI assistants shows the
+address and disconnects. Each call logs a `mcp: user=… tool=…` line to stderr. Same design as
+MealOps' and Tickd's connectors — keep the OAuth rules in step.
+
 Used by Derek and a handful of family members.
 
 ## Current State

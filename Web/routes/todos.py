@@ -92,27 +92,21 @@ def get_todos():
     return jsonify([t.to_dict() for t in todos])
 
 
-@bp.route("/todos", methods=["POST"])
-@require_api_key
-def create_todo():
-    data = request.get_json(silent=True) or {}
+def create_for(uid: int, data: dict) -> Todo:
+    """Create a todo for `uid` from an API-shaped payload. Raises _BadRequest.
+
+    Shared by POST /todos and the AI-assistant connector (mcp_tools.py).
+    """
     title = (data.get("title") or "").strip()
     if not title:
-        return jsonify({"error": "title is required"}), 400
-
-    try:
-        due_date, due_time = _read_due(data)
-    except _BadRequest as e:
-        return jsonify({"error": e.message}), 400
-
+        raise _BadRequest("title is required")
+    due_date, due_time = _read_due(data)
     interval, unit, days_csv, err = parse_recurrence(data)
     if err:
-        return jsonify({"error": err}), 400
+        raise _BadRequest(err)
 
-    uid = current_user_id()
     tz = _user_tz(uid)
     due_at, due_on = _resolve_due(due_date, due_time, unit, days_csv, tz)
-
     todo = Todo(
         user_id=uid, title=title, due_at=due_at, due_on=due_on,
         notes=data.get("notes") or None,
@@ -120,6 +114,16 @@ def create_todo():
     )
     db.session.add(todo)
     db.session.commit()
+    return todo
+
+
+@bp.route("/todos", methods=["POST"])
+@require_api_key
+def create_todo():
+    try:
+        todo = create_for(current_user_id(), request.get_json(silent=True) or {})
+    except _BadRequest as e:
+        return jsonify({"error": e.message}), 400
     return jsonify(todo.to_dict()), 201
 
 
@@ -152,20 +156,21 @@ def _spawn_next(todo, tz):
     )
 
 
-@bp.route("/todos/<int:todo_id>", methods=["PATCH"])
-@require_api_key
-def update_todo(todo_id):
-    todo = Todo.query.filter_by(id=todo_id, user_id=current_user_id()).first()
-    if todo is None:
-        abort(404)
+def update_for(uid: int, todo_id: int, data: dict):
+    """Partly update one of `uid`'s todos. Returns it, or None if it isn't theirs.
 
-    data = request.get_json(silent=True) or {}
+    Raises _BadRequest. Shared by PATCH /todos/<id> and the connector. Nothing
+    is committed when it raises.
+    """
+    todo = Todo.query.filter_by(id=todo_id, user_id=uid).first()
+    if todo is None:
+        return None
     tz = _user_tz(todo.user_id)
 
     if "title" in data:
         title = (data["title"] or "").strip()
         if not title:
-            return jsonify({"error": "title cannot be empty"}), 400
+            raise _BadRequest("title cannot be empty")
         todo.title = title
 
     if "done" in data:
@@ -176,7 +181,7 @@ def update_todo(todo_id):
             db.session.add(_spawn_next(todo, tz))
         elif not new_done and todo.done and todo.recurrence_unit:
             child = Todo.query.filter_by(spawned_from_id=todo.id, done=False,
-                                         user_id=current_user_id()).first()
+                                         user_id=todo.user_id).first()
             if child:
                 db.session.delete(child)
         todo.done = new_done
@@ -184,7 +189,7 @@ def update_todo(todo_id):
     if "recurrence_interval" in data or "recurrence_unit" in data or "recurrence_days" in data:
         interval, unit, days_csv, err = parse_recurrence(data)
         if err:
-            return jsonify({"error": err}), 400
+            raise _BadRequest(err)
         todo.recurrence_interval = interval
         todo.recurrence_unit = unit
         todo.recurrence_days = days_csv
@@ -196,10 +201,7 @@ def update_todo(todo_id):
     # a half-applied update — a new date against yesterday's time — is exactly
     # the sort of state the old field-at-a-time handling could produce.
     if "due_date" in data or "due_time" in data:
-        try:
-            due_date, due_time = _read_due(data)
-        except _BadRequest as e:
-            return jsonify({"error": e.message}), 400
+        due_date, due_time = _read_due(data)
         old_due_at = todo.due_at
         todo.due_at, todo.due_on = _resolve_due(
             due_date, due_time, todo.recurrence_unit, todo.recurrence_days, tz)
@@ -219,6 +221,19 @@ def update_todo(todo_id):
 
     todo.updated_at = datetime.now(timezone.utc)
     db.session.commit()
+    return todo
+
+
+@bp.route("/todos/<int:todo_id>", methods=["PATCH"])
+@require_api_key
+def update_todo(todo_id):
+    try:
+        todo = update_for(current_user_id(), todo_id, request.get_json(silent=True) or {})
+    except _BadRequest as e:
+        db.session.rollback()
+        return jsonify({"error": e.message}), 400
+    if todo is None:
+        abort(404)
     return jsonify(todo.to_dict())
 
 

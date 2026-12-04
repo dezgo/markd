@@ -136,6 +136,18 @@
     <p class="save-status" id="theme-status"></p>
   </section>
 
+  <section class="settings-card">
+    <h2>AI assistants</h2>
+    <p class="blurb">Let Claude or ChatGPT read and add your todos. In the assistant, add a connector (ChatGPT: Plugins → Add custom MCP server) with this address, then sign in when it asks:</p>
+    <p class="tz-line" style="user-select: all; word-break: break-all;"><code>{{ mcp_url }}</code></p>
+    {% for a in assistants %}
+    <div class="settings-row">
+      <label>{{ a.name }}</label>
+      <button type="button" class="settings-cta" data-disconnect="{{ a.client_id }}">Disconnect</button>
+    </div>
+    {% endfor %}
+  </section>
+
   <a class="back-link" href="/app">← back to app</a>
 </main>
 
@@ -186,6 +198,17 @@
   timeEl.addEventListener('change', () => {
     if (!timeEl.value) return;
     queueSave({ overdue_check_time: timeEl.value });
+  });
+
+  // AI assistants: disconnect revokes that assistant's tokens.
+  document.querySelectorAll('[data-disconnect]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Disconnect this assistant? It will need signing in again.')) return;
+      const res = await fetch('/api/assistants/' + encodeURIComponent(btn.dataset.disconnect) + '/disconnect', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}',
+      });
+      if (res.ok) btn.closest('.settings-row').remove();
+    });
   });
 
   // Theme picker

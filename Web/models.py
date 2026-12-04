@@ -187,3 +187,41 @@ class UserSettings(db.Model):
             "timezone": self.timezone,
             "theme": self.theme,
         }
+
+
+class OAuthClient(db.Model):
+    """An AI assistant (Claude, ChatGPT) that registered itself to connect to Markd.
+
+    Markd is its own small OAuth server for the connector at /mcp (oauth.py).
+    Codes and tokens are stored only as SHA-256 hashes.
+    """
+    __tablename__ = "oauth_clients"
+
+    client_id = db.Column(db.String(64), primary_key=True)
+    client_name = db.Column(db.String(100), nullable=False, default="")
+    redirect_uris = db.Column(db.Text, nullable=False)  # JSON array
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class OAuthCode(db.Model):
+    __tablename__ = "oauth_codes"
+
+    code_hash = db.Column(db.String(64), primary_key=True)
+    client_id = db.Column(db.String(64), db.ForeignKey("oauth_clients.client_id"), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    redirect_uri = db.Column(db.Text, nullable=False)
+    code_challenge = db.Column(db.String(128), nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)  # naive UTC
+
+
+class OAuthToken(db.Model):
+    __tablename__ = "oauth_tokens"
+
+    token_hash = db.Column(db.String(64), primary_key=True)
+    kind = db.Column(db.String(10), nullable=False)  # "access" or "refresh"
+    client_id = db.Column(db.String(64), db.ForeignKey("oauth_clients.client_id"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    expires_at = db.Column(db.DateTime, nullable=False)  # naive UTC
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+    client = db.relationship("OAuthClient")

@@ -6,13 +6,13 @@ from flask import abort, g, redirect, request, session, url_for
 
 from config import API_KEY
 from database import db
-from models import EmailToken, PushSubscription, Todo, User, UserSettings
+from models import EmailToken, OAuthCode, OAuthToken, PushSubscription, Todo, User, UserSettings
 
 # Every table that hangs off a user. Deleting an account means clearing all of
 # them; there were two implementations of this and they cleared different
 # subsets, so the webhook path left settings, todos and push subscriptions
 # orphaned while the purge cron cleared them.
-USER_OWNED = (EmailToken, PushSubscription, UserSettings, Todo)
+USER_OWNED = (EmailToken, PushSubscription, UserSettings, Todo, OAuthCode, OAuthToken)
 
 
 def current_user_id():

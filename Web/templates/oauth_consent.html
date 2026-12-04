@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Markd — Connect {{ client_name }}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <h1 class="logo">Markd</h1>
+    <h2 class="auth-heading">Connect {{ client_name }}?</h2>
+    <p class="auth-body">
+      <strong>{{ client_name }}</strong> wants to read and change the todos in your Markd account
+      ({{ email }}). It can list, add, edit and tick off todos. It can't delete anything.
+    </p>
+    <p class="auth-body">
+      You'll be sent back to <strong>{{ redirect_host }}</strong>. You can disconnect it any time from Settings.
+    </p>
+    <form method="post" action="{{ url_for('oauth.authorise') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% for key, value in params.items() %}
+      <input type="hidden" name="{{ key }}" value="{{ value }}">
+      {% endfor %}
+      <button type="submit" name="decision" value="allow">Allow</button>
+      <button type="submit" name="decision" value="deny" class="link-button">Cancel</button>
+    </form>
+  </div>
+</body>
+</html>

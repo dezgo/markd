@@ -2,8 +2,9 @@
 
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from flask import Blueprint, current_app, jsonify, render_template, request
+from flask import Blueprint, current_app, jsonify, render_template, request, url_for
 
+import oauth
 from accounts import current_user_id, get_or_create_settings, require_session
 from config import THEMES
 from database import db
@@ -17,7 +18,9 @@ bp = Blueprint("settings", __name__)
 def settings_page():
     s = get_or_create_settings(current_user_id())
     return render_template("settings.html", settings=s,
-                           version=current_app.config["APP_VERSION"])
+                           version=current_app.config["APP_VERSION"],
+                           mcp_url=url_for("mcp.mcp", _external=True),
+                           assistants=oauth.connected_assistants(current_user_id()))
 
 
 @bp.route("/api/settings", methods=["GET"])

@@ -580,10 +580,16 @@ function renderNow() {
   const t = nowList[nowIndex];
   if (!t) {
     nowActions.hidden = true;
-    nowCard.innerHTML = `
+    const label = CATEGORY_LABELS[nowPrefs.category];
+    // "Try more time" is no help when nothing is tagged at all.
+    const anyTagged = todos.some(t => !t.done && t.suggest_category === nowPrefs.category);
+    nowCard.innerHTML = anyTagged ? `
       <span class="empty-emoji" aria-hidden="true">🌤</span>
-      <span class="now-empty-title">Nothing in ${CATEGORY_LABELS[nowPrefs.category]} fits ${nowPrefs.minutes} minutes</span>
-      <span class="now-empty-sub">Try more time or the other category. To add a task here, edit it and set "Suggest when I have time".</span>`;
+      <span class="now-empty-title">Nothing in ${label} fits ${nowPrefs.minutes} minutes</span>
+      <span class="now-empty-sub">Try more time or the other category.</span>` : `
+      <span class="empty-emoji" aria-hidden="true">🏷</span>
+      <span class="now-empty-title">No ${label} tasks set up yet</span>
+      <span class="now-empty-sub">Open a task, set "Suggest when I have time" to ${label} and pick roughly how long it takes. It'll show up here.</span>`;
     return;
   }
   const due = formatDue(t.due_date, t.due_time);

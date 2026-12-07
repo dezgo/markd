@@ -27,9 +27,10 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v80** (2026-12-07).
+Live at **v81** (2026-12-07).
 
 Recent:
+- v81: empty screen says "no tasks set up yet" when nothing is tagged in that category.
 - v80: **"What can I do now?"** button on the main screen. Pick House or ComputerWhiz and 5/15/30
   min; it shows one opted-in task that fits (overdue first, then dated, then undated, then oldest).
   Done = the normal tick (undo toast, repeats spawn as usual, the next instance stays opted in);

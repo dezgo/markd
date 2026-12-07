@@ -104,6 +104,10 @@ class Todo(db.Model):
     # email_followup is cleared once it has been sent, so it goes out only once.
     email_keep = db.Column(db.Boolean, default=False, nullable=False)
     email_message_id = db.Column(db.String(998), nullable=True)
+    # "What can I do now?" (suggest.py). A todo is offered there only when both
+    # are set; null means it hasn't been opted in.
+    suggest_category = db.Column(db.String(20), nullable=True)
+    estimate_minutes = db.Column(db.Integer, nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(
         db.DateTime,
@@ -134,6 +138,8 @@ class Todo(db.Model):
             "recurrence_interval": self.recurrence_interval,
             "recurrence_unit": self.recurrence_unit,
             "recurrence_days": self.recurrence_days,
+            "suggest_category": self.suggest_category,
+            "estimate_minutes": self.estimate_minutes,
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
         }

@@ -1182,3 +1182,64 @@ body.form-open .fab { display: none; }
   to   { opacity: 0; transform: translateX(-50%) translateY(0.5rem); }
 }
 
+
+/* ---- What can I do now? ---- */
+
+.now-btn {
+  display: block;
+  width: 100%;
+  margin: 0 0 0.75rem;
+  padding: 0.8rem 1rem;
+  background: rgba(var(--accent-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  border-radius: 10px;
+  color: var(--accent-dark);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.now-btn:hover { background: rgba(var(--accent-rgb), 0.16); }
+
+.now-card {
+  margin-top: 0.5rem;
+  padding: 1.5rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.now-title { font-size: 1.3rem; font-weight: 600; color: var(--text); line-height: 1.3; overflow-wrap: anywhere; }
+.now-meta { font-size: 0.9rem; color: var(--muted); }
+.now-meta .is-overdue { color: var(--danger); }
+.now-count { font-size: 0.75rem; color: var(--muted); }
+.now-empty-title { font-weight: 600; color: var(--text); }
+.now-empty-sub { font-size: 0.9rem; color: var(--muted); }
+
+.now-actions { display: flex; flex-direction: column; gap: 0.6rem; }
+.now-actions .form-duplicate-btn { margin-top: 0; }
+.now-done {
+  padding: 0.95rem;
+  background: var(--accent);
+  border: none;
+  border-radius: 10px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.now-done:hover { background: var(--accent-dark); }
+.now-later {
+  padding: 0.6rem;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+}

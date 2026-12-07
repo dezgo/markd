@@ -11,6 +11,7 @@ from datetime import date, datetime, timezone
 from flask import Blueprint, abort, jsonify, request
 
 import scheduling
+import suggest
 from accounts import current_user_id, require_api_key
 from database import db
 from models import Todo, UserSettings
@@ -29,6 +30,22 @@ def _user_tz(user_id: int):
 class _BadRequest(Exception):
     def __init__(self, message):
         self.message = message
+
+
+def _read_suggest(data, current_category=None, current_minutes=None):
+    """The suggest fields a payload sets, checked against the end state.
+
+    A category with no estimate can never be suggested, so it is refused
+    rather than saved as a silent no-op.
+    """
+    fields, err = suggest.parse_fields(data)
+    if err:
+        raise _BadRequest(err)
+    category = fields.get("suggest_category", current_category)
+    minutes = fields.get("estimate_minutes", current_minutes)
+    if category and minutes is None:
+        raise _BadRequest("estimate_minutes is required when suggest_category is set")
+    return fields
 
 
 def _read_due(data, key_date="due_date", key_time="due_time"):
@@ -92,6 +109,29 @@ def get_todos():
     return jsonify([t.to_dict() for t in todos])
 
 
+@bp.route("/todos/suggestions", methods=["GET"])
+@require_api_key
+def get_suggestions():
+    """Open, opted-in todos for a category that fit the time budget, best first.
+
+    ?category=house|computerwhiz&minutes=5|15|30. The client steps through the
+    list for "Something else".
+    """
+    category = request.args.get("category", "")
+    if category not in suggest.CATEGORIES:
+        return jsonify({"error": f"category must be one of: {', '.join(suggest.CATEGORIES)}"}), 400
+    try:
+        minutes = int(request.args.get("minutes", ""))
+    except ValueError:
+        return jsonify({"error": "minutes must be a whole number"}), 400
+    if not 1 <= minutes <= suggest.MAX_ESTIMATE:
+        return jsonify({"error": f"minutes must be between 1 and {suggest.MAX_ESTIMATE}"}), 400
+
+    todos = Todo.query.filter_by(user_id=current_user_id(), done=False,
+                                 suggest_category=category).all()
+    return jsonify([t.to_dict() for t in suggest.eligible(todos, category, minutes)])
+
+
 def create_for(uid: int, data: dict) -> Todo:
     """Create a todo for `uid` from an API-shaped payload. Raises _BadRequest.
 
@@ -105,12 +145,15 @@ def create_for(uid: int, data: dict) -> Todo:
     if err:
         raise _BadRequest(err)
 
+    suggest_fields = _read_suggest(data)
+
     tz = _user_tz(uid)
     due_at, due_on = _resolve_due(due_date, due_time, unit, days_csv, tz)
     todo = Todo(
         user_id=uid, title=title, due_at=due_at, due_on=due_on,
         notes=data.get("notes") or None,
         recurrence_interval=interval, recurrence_unit=unit, recurrence_days=days_csv,
+        **suggest_fields,
     )
     db.session.add(todo)
     db.session.commit()
@@ -152,6 +195,9 @@ def _spawn_next(todo, tz):
         recurrence_interval=todo.recurrence_interval,
         recurrence_unit=todo.recurrence_unit,
         recurrence_days=todo.recurrence_days,
+        # The next instance of an opted-in chore stays opted in.
+        suggest_category=todo.suggest_category,
+        estimate_minutes=todo.estimate_minutes,
         spawned_from_id=todo.id,
     )
 
@@ -166,6 +212,8 @@ def update_for(uid: int, todo_id: int, data: dict):
     if todo is None:
         return None
     tz = _user_tz(todo.user_id)
+    # Validated before anything changes, so a bad value leaves the todo as it was.
+    suggest_fields = _read_suggest(data, todo.suggest_category, todo.estimate_minutes)
 
     if "title" in data:
         title = (data["title"] or "").strip()
@@ -196,6 +244,9 @@ def update_for(uid: int, todo_id: int, data: dict):
 
     if "notes" in data:
         todo.notes = data["notes"] or None
+
+    for key, value in suggest_fields.items():
+        setattr(todo, key, value)
 
     # The due pair is resolved as a unit. Clients send both keys together, and
     # a half-applied update — a new date against yesterday's time — is exactly

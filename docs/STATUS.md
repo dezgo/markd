@@ -27,9 +27,16 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live and stable at **v78** (2026-11-28).
+Live at **v80** (2026-12-07).
 
 Recent:
+- v80: **"What can I do now?"** button on the main screen. Pick House or ComputerWhiz and 5/15/30
+  min; it shows one opted-in task that fits (overdue first, then dated, then undated, then oldest).
+  Done = the normal tick (undo toast, repeats spawn as usual, the next instance stays opted in);
+  Something else = next in the list, every one shown before any repeats; Later = close, task untouched.
+  Opt a task in from its edit screen ("Suggest when I have time" + estimate). Code: `suggest.py`,
+  `GET /todos/suggestions`, columns `suggest_category` + `estimate_minutes` (added on boot).
+  Not yet in the AI connector's tools.
 - v78: moving a task that has already reminded you re-arms its reminder for the new time
 - v77: `keep` in a reminder address (`3days-keep@`) leaves the task open after it is emailed back
 - v76: email reminders (`3days@fu.appfoundry.cc`), FollowUpThen-style. Replying with a time snoozes.
@@ -51,6 +58,11 @@ Deploy runbook: `Web/deploy/README.md`.
   task from it. Needs a visible way in, not a hidden tap target.
 - [ ] `deploy.sh`'s "only deploy from main" guard has never been tested end to end on prod.
 - [ ] Delete the two merged remote branches `restructure/monorepo` and `backend/scaffold`.
+
+- [ ] "What can I do now?" next iterations (deferred from v80): completion-based chore scheduling
+  (ticking a 4-weekly chore early currently schedules the next one from its old due date, not from
+  today), smarter ranking from what's been done recently, splitting big chores into small jobs,
+  a weekly done tally, and suggest fields in the AI connector.
 
 Deliberately left as-is:
 - Signup says "an account with that email already exists". That reveals which addresses have

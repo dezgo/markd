@@ -31,6 +31,8 @@
   <!-- Notifications onboarding banner -->
   <div id="notif-banner" class="notif-banner" hidden></div>
 
+  <button type="button" id="now-btn" class="now-btn">What can I do now?</button>
+
   <!-- Filter tabs -->
   <nav class="filter-tabs" aria-label="Filter todos">
     <button class="tab active" data-filter="active">Active</button>
@@ -132,9 +134,57 @@
       <textarea id="new-notes" placeholder="Add a note… (optional)" maxlength="2000" rows="3" autocomplete="off"></textarea>
     </label>
 
+    <div class="form-field">
+      <span class="form-label">Suggest when I have time</span>
+      <div class="form-row">
+        <select id="new-suggest-category" aria-label="Suggestion category">
+          <option value="" selected>Off</option>
+          <option value="house">House</option>
+          <option value="computerwhiz">ComputerWhiz</option>
+        </select>
+        <select id="new-estimate" aria-label="Estimated time" hidden>
+          <option value="5">5 min</option>
+          <option value="10">10 min</option>
+          <option value="15" selected>15 min</option>
+          <option value="20">20 min</option>
+          <option value="30">30 min</option>
+          <option value="45">45 min</option>
+          <option value="60">1 hour</option>
+        </select>
+      </div>
+    </div>
+
     <button type="button" id="form-duplicate-btn" class="form-duplicate-btn" hidden>Duplicate todo</button>
     <button type="button" id="form-delete-btn" class="form-delete-btn" hidden>Delete todo</button>
   </form>
+</section>
+
+<section id="now-sheet" class="form-sheet" hidden aria-hidden="true" aria-labelledby="now-sheet-title">
+  <header class="form-sheet-header">
+    <button type="button" id="now-close-btn" class="form-icon-btn" aria-label="Close">✕</button>
+    <h2 id="now-sheet-title">What can I do now?</h2>
+    <span class="form-icon-btn" aria-hidden="true"></span>
+  </header>
+
+  <div class="form-sheet-body">
+    <div class="form-mode-toggle" id="now-category" role="radiogroup" aria-label="Category">
+      <button type="button" class="mode-btn" data-value="house" role="radio">House</button>
+      <button type="button" class="mode-btn" data-value="computerwhiz" role="radio">ComputerWhiz</button>
+    </div>
+    <div class="form-mode-toggle" id="now-minutes" role="radiogroup" aria-label="Time I have">
+      <button type="button" class="mode-btn" data-value="5" role="radio">5 min</button>
+      <button type="button" class="mode-btn" data-value="15" role="radio">15 min</button>
+      <button type="button" class="mode-btn" data-value="30" role="radio">30 min</button>
+    </div>
+
+    <div id="now-card" class="now-card" aria-live="polite"></div>
+
+    <div id="now-actions" class="now-actions" hidden>
+      <button type="button" id="now-done-btn" class="now-done">Done</button>
+      <button type="button" id="now-next-btn" class="form-duplicate-btn">Something else</button>
+      <button type="button" id="now-later-btn" class="now-later">Later</button>
+    </div>
+  </div>
 </section>
 
 <!-- Install guide -->

@@ -31,6 +31,14 @@ const formCancelBtn = document.getElementById('form-cancel-btn');
 const formDeleteBtn = document.getElementById('form-delete-btn');
 const formDuplicateBtn = document.getElementById('form-duplicate-btn');
 const fab = document.getElementById('fab');
+const newSuggestCategory = document.getElementById('new-suggest-category');
+const newEstimate = document.getElementById('new-estimate');
+
+// The estimate only means something once a task is opted in.
+function syncSuggestControls() {
+  newEstimate.hidden = !newSuggestCategory.value;
+}
+newSuggestCategory.addEventListener('change', syncSuggestControls);
 
 function setFormMode(mode) {
   formMode = mode;
@@ -415,6 +423,9 @@ function resetFormFields() {
   newRecurUnit.value = '';
   monthlyWeekdaySelect.value = '';
   syncRecurControls();
+  newSuggestCategory.value = '';
+  newEstimate.value = '15';
+  syncSuggestControls();
   setFormMode('someday');
 }
 
@@ -452,6 +463,16 @@ function populateFormFromTodo(todo) {
   }
   setSelectedDays(newDayToggles, isWeekdayRecur ? todo.recurrence_days : '');
   syncRecurControls();
+
+  newSuggestCategory.value = todo.suggest_category || '';
+  newEstimate.value = String(todo.estimate_minutes || 15);
+  // An estimate that isn't one of the presets (set through the API) would
+  // otherwise show blank and be lost on save.
+  if (newEstimate.value === '' && todo.estimate_minutes) {
+    newEstimate.add(new Option(`${todo.estimate_minutes} min`, String(todo.estimate_minutes)));
+    newEstimate.value = String(todo.estimate_minutes);
+  }
+  syncSuggestControls();
 
   setFormMode(isSomeday(todo) ? 'someday' : 'schedule');
 }
@@ -507,6 +528,11 @@ formDuplicateBtn.addEventListener('click', () => {
 
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  if (!nowSheet.hidden) {
+    e.preventDefault();
+    closeNow();
+    return;
+  }
   if (!formSheet.hidden) {
     e.preventDefault();
     closeForm();
@@ -517,6 +543,122 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     undoBtn.click();
   }
+});
+
+// ---------------------------------------------------------------------------
+// "What can I do now?" — one task that fits the time I've got
+// ---------------------------------------------------------------------------
+// The server picks and orders (suggest.py). This walks that list so
+// "Something else" shows every task once before any comes round again.
+// Choosing a category or time starts a fresh pass.
+
+const nowSheet = document.getElementById('now-sheet');
+const nowCard = document.getElementById('now-card');
+const nowActions = document.getElementById('now-actions');
+const NOW_PREFS_KEY = 'markd_now_prefs';
+const CATEGORY_LABELS = { house: 'House', computerwhiz: 'ComputerWhiz' };
+
+let nowPrefs = { category: 'house', minutes: 15 };
+try { nowPrefs = { ...nowPrefs, ...JSON.parse(localStorage.getItem(NOW_PREFS_KEY) || '{}') }; } catch {}
+let nowList = [];
+let nowIndex = 0;
+
+function syncNowToggles() {
+  document.querySelectorAll('#now-category .mode-btn').forEach(b => {
+    const on = b.dataset.value === nowPrefs.category;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+  document.querySelectorAll('#now-minutes .mode-btn').forEach(b => {
+    const on = +b.dataset.value === nowPrefs.minutes;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+}
+
+function renderNow() {
+  const t = nowList[nowIndex];
+  if (!t) {
+    nowActions.hidden = true;
+    nowCard.innerHTML = `
+      <span class="empty-emoji" aria-hidden="true">🌤</span>
+      <span class="now-empty-title">Nothing in ${CATEGORY_LABELS[nowPrefs.category]} fits ${nowPrefs.minutes} minutes</span>
+      <span class="now-empty-sub">Try more time or the other category. To add a task here, edit it and set "Suggest when I have time".</span>`;
+    return;
+  }
+  const due = formatDue(t.due_date, t.due_time);
+  const dueHtml = due
+    ? ` · <span class="${due.overdue ? 'is-overdue' : ''}">${due.overdue ? 'was due' : 'due'} ${due.label}</span>`
+    : '';
+  const countHtml = nowList.length > 1
+    ? `<span class="now-count">${nowIndex + 1} of ${nowList.length}</span>`
+    : '';
+  nowCard.innerHTML = `
+    <span class="now-title">${linkify(t.title)}</span>
+    <span class="now-meta">about ${t.estimate_minutes} min${dueHtml}</span>
+    ${countHtml}`;
+  nowCard.querySelectorAll('.todo-link').forEach(a => a.addEventListener('click', e => e.stopPropagation()));
+  nowActions.hidden = false;
+  document.getElementById('now-next-btn').hidden = nowList.length < 2;
+}
+
+async function loadNow() {
+  nowCard.innerHTML = '<span class="now-meta">Finding something…</span>';
+  nowActions.hidden = true;
+  try {
+    const list = await api(`/todos/suggestions?category=${nowPrefs.category}&minutes=${nowPrefs.minutes}`);
+    // A task ticked moments ago may still be in its undo window, so the server
+    // doesn't know it's done yet.
+    const doneHere = new Set(todos.filter(t => t.done).map(t => t.id));
+    nowList = list.filter(t => !doneHere.has(t.id));
+  } catch {
+    nowList = [];
+  }
+  nowIndex = 0;
+  renderNow();
+}
+
+function openNow() {
+  syncNowToggles();
+  nowSheet.hidden = false;
+  nowSheet.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('form-open');
+  loadNow();
+}
+
+function closeNow() {
+  nowSheet.hidden = true;
+  nowSheet.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('form-open');
+  nowList = [];
+}
+
+function setNowPref(key, value) {
+  nowPrefs[key] = value;
+  localStorage.setItem(NOW_PREFS_KEY, JSON.stringify(nowPrefs));
+  syncNowToggles();
+  loadNow();
+}
+
+document.getElementById('now-btn').addEventListener('click', openNow);
+document.getElementById('now-close-btn').addEventListener('click', closeNow);
+document.getElementById('now-later-btn').addEventListener('click', closeNow);
+document.querySelectorAll('#now-category .mode-btn').forEach(b =>
+  b.addEventListener('click', () => setNowPref('category', b.dataset.value)));
+document.querySelectorAll('#now-minutes .mode-btn').forEach(b =>
+  b.addEventListener('click', () => setNowPref('minutes', +b.dataset.value)));
+document.getElementById('now-next-btn').addEventListener('click', () => {
+  if (nowList.length) nowIndex = (nowIndex + 1) % nowList.length;
+  renderNow();
+});
+// Done goes through the list's own tick: same undo toast, same repeat handling.
+document.getElementById('now-done-btn').addEventListener('click', () => {
+  const picked = nowList[nowIndex];
+  if (!picked) return;
+  const todo = todos.find(t => t.id === picked.id) || picked;
+  if (!todos.includes(todo)) todos.push(todo);
+  closeNow();
+  toggleDone(todo);
 });
 
 // ---------------------------------------------------------------------------
@@ -565,7 +707,7 @@ function commitToggle() {
   }).then(updated => {
     const idx = todos.findIndex(t => t.id === todo.id);
     if (idx !== -1) todos[idx] = updated;
-    if (updated.recurrence_interval) {
+    if (updated.recurrence_unit) {
       return api('/todos').then(all => { todos = withPendingApplied(all); });
     }
   }).then(() => render()).catch(() => {});
@@ -714,6 +856,14 @@ function buildPayload({ forUpdate }) {
     payload.notes = newNotes.value.trim();
   } else if (forUpdate) {
     payload.notes = null;
+  }
+
+  if (newSuggestCategory.value) {
+    payload.suggest_category = newSuggestCategory.value;
+    payload.estimate_minutes = parseInt(newEstimate.value, 10);
+  } else if (forUpdate) {
+    payload.suggest_category = null;
+    payload.estimate_minutes = null;
   }
 
   return payload;
@@ -982,7 +1132,7 @@ const POLL_MS = 10000;
 let pollTimer = null;
 
 function isUserBusy() {
-  return !formSheet.hidden || !!document.querySelector('.toast');
+  return !formSheet.hidden || !nowSheet.hidden || !!document.querySelector('.toast');
 }
 
 async function poll() {

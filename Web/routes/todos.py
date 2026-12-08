@@ -67,6 +67,16 @@ def _read_minutes_spent(data):
     return mins
 
 
+def _timer_minutes(started_at, ended_at) -> int:
+    """Whole minutes on the timer, at least 1 and at most MAX_MINUTES_SPENT.
+
+    A timer forgotten overnight caps rather than refusing the tick; the owner
+    is asked to confirm it anyway.
+    """
+    mins = round((ended_at - started_at).total_seconds() / 60)
+    return max(1, min(mins, MAX_MINUTES_SPENT))
+
+
 def _read_due(data, key_date="due_date", key_time="due_time"):
     """Pull and validate the due pair out of a payload.
 
@@ -265,7 +275,17 @@ def update_for(uid: int, todo_id: int, data: dict):
             raise _BadRequest("title cannot be empty")
         todo.title = title
 
-    if "done" in data:
+    if data.get("skip"):
+        # Let a repeat go: the next one comes as usual, and nothing counts.
+        if not todo.recurrence_unit:
+            raise _BadRequest("only a repeating todo can be skipped")
+        if todo.done:
+            raise _BadRequest("that todo is already done")
+        db.session.add(_spawn_next(todo, tz))
+        todo.done, todo.skipped = True, True
+        todo.done_at = scheduling.now_utc()
+        todo.minutes_spent, todo.started_at = 0, None
+    elif "done" in data:
         new_done = bool(data["done"])
         # Gate on the unit alone: the monthly rules carry no interval, and
         # gating on one meant ticking them off never produced a next instance.
@@ -279,16 +299,35 @@ def update_for(uid: int, todo_id: int, data: dict):
         if new_done and not todo.done:
             todo.done_at = scheduling.now_utc()
             # Effort for the daily tally: what the client says it took, else
-            # the estimate. Unknown counts as nothing rather than a guess.
-            todo.minutes_spent = (minutes_spent if "minutes_spent" in data
-                                  else todo.estimate_minutes)
+            # the timer, else the estimate. Unknown counts as nothing rather
+            # than a guess. A timed tick keeps started_at so it gets confirmed.
+            if "minutes_spent" in data:
+                todo.minutes_spent, todo.started_at = minutes_spent, None
+            elif todo.started_at:
+                todo.minutes_spent = _timer_minutes(todo.started_at, todo.done_at)
+            else:
+                todo.minutes_spent = todo.estimate_minutes
         elif not new_done:
             todo.done_at = None
             todo.minutes_spent = None
+            todo.started_at = None
+            todo.skipped = False
         todo.done = new_done
     elif "minutes_spent" in data and todo.done:
-        # Correcting a finished task's minutes after the fact.
+        # Correcting (or confirming) a finished task's minutes after the fact.
         todo.minutes_spent = minutes_spent
+        todo.started_at = None
+        # A repeat with no "takes about" learns it from the first answer, so
+        # the next one counts on its own instead of asking every time.
+        if todo.recurrence_unit and minutes_spent and todo.estimate_minutes is None:
+            todo.estimate_minutes = minutes_spent
+            child = Todo.query.filter_by(spawned_from_id=todo.id, done=False,
+                                         user_id=todo.user_id).first()
+            if child and child.estimate_minutes is None:
+                child.estimate_minutes = minutes_spent
+
+    if "started" in data and not todo.done:
+        todo.started_at = scheduling.now_utc() if data["started"] else None
 
     if "deadline" in data:
         todo.deadline = bool(data["deadline"])

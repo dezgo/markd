@@ -53,8 +53,18 @@ def summary(user_id: int, tz, target: int, today: date | None = None) -> dict:
         Todo.done_at >= since_utc,
         Todo.minutes_spent == None,  # noqa: E711
     ).order_by(Todo.done_at).all()
+    # Ticked off today on a running timer: counted already, but the owner
+    # confirms or corrects the time, since the timer can't tell work from
+    # procrastination.
+    timed = Todo.query.filter(
+        Todo.user_id == user_id,
+        Todo.done == True,  # noqa: E712
+        Todo.done_at >= since_utc,
+        Todo.started_at != None,  # noqa: E711
+    ).order_by(Todo.done_at).all()
     return {
         "needs_minutes": [{"id": t.id, "title": t.title} for t in unanswered],
+        "check_minutes": [{"id": t.id, "title": t.title, "minutes": t.minutes_spent} for t in timed],
         "today": today.isoformat(),
         "today_minutes": today_minutes,
         "target_minutes": target,

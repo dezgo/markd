@@ -116,6 +116,13 @@ class Todo(db.Model):
     # the daily effort tally (progress.py). Both cleared on untick.
     done_at = db.Column(db.DateTime, nullable=True, index=True)
     minutes_spent = db.Column(db.Integer, nullable=True)
+    # The timer. Set when the owner taps Start; ticking off then records the
+    # elapsed minutes as minutes_spent. It stays set on the done todo until the
+    # owner confirms or corrects those minutes (the Today strip asks), because
+    # a timer left running while they procrastinated is only a first guess.
+    started_at = db.Column(db.DateTime, nullable=True)
+    # Skipped rather than done: a repeat the owner let go. Counts no minutes.
+    skipped = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(
         db.DateTime,
@@ -151,6 +158,8 @@ class Todo(db.Model):
             "deadline": bool(self.deadline),
             "done_at": self.done_at.isoformat() if self.done_at else None,
             "minutes_spent": self.minutes_spent,
+            "started_at": self.started_at.isoformat() + "Z" if self.started_at else None,
+            "skipped": bool(self.skipped),
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
         }

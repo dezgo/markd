@@ -34,6 +34,8 @@ const formSheetTitle = document.getElementById('form-sheet-title');
 const formCancelBtn = document.getElementById('form-cancel-btn');
 const formDeleteBtn = document.getElementById('form-delete-btn');
 const formDuplicateBtn = document.getElementById('form-duplicate-btn');
+const formStartBtn = document.getElementById('form-start-btn');
+const formSkipBtn = document.getElementById('form-skip-btn');
 const fab = document.getElementById('fab');
 const newSuggestCategory = document.getElementById('new-suggest-category');
 const newEstimate = document.getElementById('new-estimate');
@@ -249,7 +251,9 @@ function renderTodoItem(todo) {
   const recurLabel = formatRecurrence(todo);
   const recurHtml = recurLabel ? `<span class="todo-recur">${recurLabel}</span>` : '';
   const deadlineHtml = todo.deadline && !todo.done ? `<span class="todo-deadline">deadline</span>` : '';
-  const minutesHtml = todo.done && todo.minutes_spent ? `<span class="todo-recur">${formatMinutes(todo.minutes_spent)}</span>` : '';
+  const minutesHtml = todo.done && todo.skipped ? `<span class="todo-skipped">skipped</span>`
+    : todo.done && todo.minutes_spent ? `<span class="todo-recur">${formatMinutes(todo.minutes_spent)}</span>`
+    : !todo.done && todo.started_at ? `<span class="todo-timer">⏱ ${formatMinutes(timerMinutes(todo))}</span>` : '';
 
   const showNotes = todo.notes || !todo.done;
   const notesHtml = showNotes
@@ -289,6 +293,14 @@ function renderTodoItem(todo) {
 
 const GROUP_ORDER = ['Overdue', 'Today', 'Ready', 'Tomorrow', 'This week', 'Later'];
 const GROUP_LABELS = { Ready: 'Ready when you are' };
+
+// Minutes on a started todo's timer, as the server will count them.
+function timerMinutes(todo) {
+  return Math.max(1, Math.round((Date.now() - new Date(todo.started_at)) / 60000));
+}
+function startedLabel(todo) {
+  return new Date(todo.started_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
 
 function formatMinutes(m) {
   if (m < 60) return `${m} min`;
@@ -516,12 +528,18 @@ function openForm({ todo = null, clone = false } = {}) {
     formSheetTitle.textContent = clone ? 'Duplicate todo' : 'Edit todo';
     formDeleteBtn.hidden = clone;
     formDuplicateBtn.hidden = clone;
+    formStartBtn.hidden = clone;
+    formStartBtn.textContent = todo.started_at && !clone
+      ? `Stop timer (started ${startedLabel(todo)})` : 'Start now';
+    formSkipBtn.hidden = clone || !todo.recurrence_unit;
   } else {
     editingId = null;
     resetFormFields();
     formSheetTitle.textContent = 'New todo';
     formDeleteBtn.hidden = true;
     formDuplicateBtn.hidden = true;
+    formStartBtn.hidden = true;
+    formSkipBtn.hidden = true;
   }
   formSheet.hidden = false;
   formSheet.setAttribute('aria-hidden', 'false');
@@ -550,6 +568,45 @@ formDeleteBtn.addEventListener('click', () => {
   closeForm();
   if (todo) remove(todo);
 });
+// Start the timer; ticking the task off later pre-fills how long it took.
+formStartBtn.addEventListener('click', async () => {
+  if (editingId === null) return;
+  const todo = todos.find(t => t.id === editingId);
+  if (!todo) return;
+  const starting = !todo.started_at;
+  closeForm();
+  try {
+    const updated = await api(`/todos/${todo.id}`, { method: 'PATCH', body: JSON.stringify({ started: starting }) });
+    const i = todos.findIndex(t => t.id === todo.id);
+    if (i !== -1) todos[i] = updated;
+    render();
+    const t = makeToast(starting ? 'Timer started · tick it off when done' : 'Timer stopped', { undo: false, seconds: 3 });
+    setTimeout(() => dismissToastEl(t), 3000);
+  } catch {}
+});
+
+// Let a repeat go without doing it: the next one comes, no minutes count.
+formSkipBtn.addEventListener('click', async () => {
+  if (editingId === null) return;
+  const todo = todos.find(t => t.id === editingId);
+  if (!todo) return;
+  closeForm();
+  try {
+    await api(`/todos/${todo.id}`, { method: 'PATCH', body: JSON.stringify({ skip: true }) });
+  } catch { return; }
+  todos = withPendingApplied(await api('/todos'));
+  render();
+  const toastEl = makeToast('Skipped · next one is on the list', { seconds: 4 });
+  const tid = setTimeout(() => dismissToastEl(toastEl), 4000);
+  toastEl.querySelector('.toast-undo').addEventListener('click', async () => {
+    clearTimeout(tid);
+    dismissToastEl(toastEl);
+    await api(`/todos/${todo.id}`, { method: 'PATCH', body: JSON.stringify({ done: false }) });
+    todos = withPendingApplied(await api('/todos'));
+    render();
+  });
+});
+
 formDuplicateBtn.addEventListener('click', () => {
   if (editingId === null) return;
   const todo = todos.find(t => t.id === editingId);
@@ -735,7 +792,16 @@ function renderProgress() {
       <span class="progress-ask-title">How long did <strong>${escHtml(t.title)}</strong> take?</span>
       <span class="progress-ask-chips">${MINUTE_CHIPS.map(m =>
         `<button type="button" data-minutes="${m}">${m === 60 ? '1 h' : m + ' min'}</button>`).join('')}
-        <button type="button" data-minutes="0" class="is-skip" title="Don't count it">Skip</button></span>
+        <button type="button" data-minutes="0" class="is-skip" title="Don't count it">Don't count</button></span>
+    </div>`).join('') + (progress.check_minutes || []).map(t => `
+    <div class="progress-ask" data-id="${t.id}">
+      <span class="progress-ask-title"><strong>${escHtml(t.title)}</strong>: ${formatMinutes(t.minutes)} on the timer. Right?</span>
+      <span class="progress-ask-chips">
+        <button type="button" data-minutes="${t.minutes}" class="is-timed">Yes, ${formatMinutes(t.minutes)}</button>
+        ${MINUTE_CHIPS.filter(m => m !== t.minutes).map(m =>
+          `<button type="button" data-minutes="${m}">${m === 60 ? '1 h' : m + ' min'}</button>`).join('')}
+        <span class="progress-ask-other"><input type="number" min="0" max="600" inputmode="numeric" placeholder="min" aria-label="Minutes it took"><button type="button" class="is-skip" data-other>Set</button></span>
+      </span>
     </div>`).join('');
   progressEl.className = 'progress-card' + (won ? ' is-won' : '');
   progressEl.innerHTML = `
@@ -744,10 +810,17 @@ function renderProgress() {
     ${extras.length ? `<div class="progress-extra">${extras.join(' · ')}</div>` : ''}
     ${asks}`;
   progressEl.querySelectorAll('.progress-ask button').forEach(b => b.addEventListener('click', async () => {
-    const id = +b.closest('.progress-ask').dataset.id;
-    b.closest('.progress-ask').remove();
+    const ask = b.closest('.progress-ask');
+    const id = +ask.dataset.id;
+    let minutes = +b.dataset.minutes;
+    if ('other' in b.dataset) {
+      const v = ask.querySelector('input').value;
+      minutes = Math.round(+v);
+      if (v === '' || !(minutes >= 0 && minutes <= 600)) return;
+    }
+    ask.remove();
     try {
-      await api(`/todos/${id}`, { method: 'PATCH', body: JSON.stringify({ minutes_spent: +b.dataset.minutes }) });
+      await api(`/todos/${id}`, { method: 'PATCH', body: JSON.stringify({ minutes_spent: minutes }) });
     } catch {}
     loadProgress();
   }));
@@ -827,7 +900,7 @@ function toggleDone(todo) {
   // Without an estimate, the Today strip asks how long it took once the tick
   // lands, and keeps asking until answered. Asking in this toast didn't work:
   // its countdown reads as "undo", so the question went unseen.
-  const est = todo.estimate_minutes;
+  const est = todo.started_at ? timerMinutes(todo) : todo.estimate_minutes;
   const toastEl = makeToast(est ? `Done · ${formatMinutes(est)}` : 'Task done');
   const timeoutId = setTimeout(commitToggle, 4000);
   pendingToggle = { todo, timeoutId, toastEl };
@@ -1317,3 +1390,8 @@ async function syncTimezone() {
     await api('/api/settings', { method: 'PATCH', body: JSON.stringify({ timezone: tz }) });
   } catch {}
 }
+
+// Keep running timers on the list current.
+setInterval(() => {
+  if (todos.some(t => t.started_at && !t.done) && formSheet.hidden) render();
+}, 60000);

@@ -1304,3 +1304,14 @@ body.form-open .fab { display: none; }
   cursor: pointer;
 }
 .progress-ask-chips button.is-skip { background: none; border-color: var(--border); color: var(--muted); font-weight: 500; }
+
+/* Timer (Start now) and skipped repeats */
+.form-duplicate-btn + .form-duplicate-btn { margin-top: 0.6rem; }
+.todo-timer { font-size: 0.72rem; font-weight: 600; color: var(--accent-dark); }
+.todo-skipped { font-size: 0.72rem; color: var(--muted); font-style: italic; }
+.progress-ask-chips button.is-timed { background: var(--accent); color: #fff; border-color: var(--accent); }
+.progress-ask-other { display: inline-flex; gap: 0.25rem; align-items: center; }
+.progress-ask-other input {
+  width: 4rem; padding: 0.3rem 0.4rem; font: inherit; font-size: 0.85rem;
+  border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text);
+}

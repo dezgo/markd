@@ -27,9 +27,18 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v83** (2026-12-08).
+Live at **v84** (2026-12-08).
 
 Recent:
+- v84: **Start timer + Skip + repeats learn their time.** In a task's edit sheet: "Start now"
+  (`started_at`) and, for repeats, "Skip this one". Ticking a started task records the timer as its
+  minutes (capped at 600) and the Today strip asks to confirm or correct it (`check_minutes`), since
+  a timer can't tell work from procrastination. Skip = done + `skipped`, 0 minutes, next one
+  spawned; untick undoes it. A repeat with no "takes about" takes the first "how long?" answer as
+  its estimate, so the next one counts without asking (0 / "Don't count" teaches nothing; the
+  strip's old "Skip" chip is now "Don't count"). Connector: `skip` on markd_complete_todo.
+  Kept deliberately small: Derek wants Markd to stay a to-do app, not become a
+  productivity/rewards app — weigh any new tally/timer feature against that.
 - v83: "how long did it take?" moved out of the undo toast (its countdown read as undo, so Derek
   ignored it) into the Today strip, where it stays until answered or skipped (`needs_minutes`).
 - v82: **flexible by default, deadlines opt-in, effort tally.** Every task is flexible unless its

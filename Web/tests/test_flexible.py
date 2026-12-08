@@ -172,3 +172,95 @@ def test_ticks_without_minutes_stay_asked_until_answered(api, set_timezone):
     api.patch(f"/todos/{t['id']}", {"minutes_spent": 60})
     p = _progress(api)
     assert p["needs_minutes"] == [] and p["today_minutes"] == 75
+
+
+def _start(flask_app, todo_id, minutes_ago):
+    """Start a todo's timer `minutes_ago` minutes in the past."""
+    from database import db
+    from models import Todo
+    import scheduling
+    with flask_app.app_context():
+        t = db.session.get(Todo, todo_id)
+        t.started_at = scheduling.now_utc() - timedelta(minutes=minutes_ago)
+        db.session.commit()
+
+
+def test_start_sets_and_clears_the_timer(api):
+    t = api.post("/todos", {"title": "movement"}).get_json()
+    assert api.patch(f"/todos/{t['id']}", {"started": True}).get_json()["started_at"].endswith("Z")
+    assert api.patch(f"/todos/{t['id']}", {"started": False}).get_json()["started_at"] is None
+
+
+def test_ticking_a_started_todo_records_the_timer_and_asks_to_confirm(flask_app, api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "movement", "estimate_minutes": 10}).get_json()
+    _start(flask_app, t["id"], 47)
+    assert _tick(api, t["id"])["minutes_spent"] == 47  # the timer beats the estimate
+    p = _progress(api)
+    assert p["today_minutes"] == 47
+    assert p["check_minutes"] == [{"id": t["id"], "title": "movement", "minutes": 47}]
+    assert p["needs_minutes"] == []
+    # Correcting it (procrastinated) settles it.
+    api.patch(f"/todos/{t['id']}", {"minutes_spent": 20})
+    p = _progress(api)
+    assert p["today_minutes"] == 20 and p["check_minutes"] == []
+
+
+def test_a_forgotten_timer_caps(flask_app, api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "x"}).get_json()
+    _start(flask_app, t["id"], 60 * 30)
+    assert _tick(api, t["id"])["minutes_spent"] == 600
+
+
+def test_minutes_sent_with_the_tick_beat_the_timer(flask_app, api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "x"}).get_json()
+    _start(flask_app, t["id"], 47)
+    done = _tick(api, t["id"], minutes_spent=5)
+    assert done["minutes_spent"] == 5 and done["started_at"] is None
+
+
+def test_skip_brings_the_next_one_and_counts_nothing(api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "movement", "estimate_minutes": 20,
+                            "recurrence_interval": 1, "recurrence_unit": "days"}).get_json()
+    r = api.patch(f"/todos/{t['id']}", {"skip": True})
+    assert r.status_code == 200
+    s = r.get_json()
+    assert s["done"] and s["skipped"] and s["minutes_spent"] == 0
+    assert _child(api, t["id"])["done"] is False
+    p = _progress(api)
+    assert p["today_minutes"] == 0 and p["needs_minutes"] == []
+    # Unskipping removes the next one again.
+    u = api.patch(f"/todos/{t['id']}", {"done": False}).get_json()
+    assert u["skipped"] is False and u["done"] is False
+    assert not [x for x in api.get("/todos").get_json() if x["spawned_from_id"] == t["id"]]
+
+
+def test_only_repeats_can_be_skipped(api):
+    t = api.post("/todos", {"title": "one-off"}).get_json()
+    assert api.patch(f"/todos/{t['id']}", {"skip": True}).status_code == 400
+
+
+def test_a_repeat_remembers_the_first_answer(api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "strength day", "recurrence_interval": 1,
+                            "recurrence_unit": "days"}).get_json()
+    _tick(api, t["id"])
+    assert _progress(api)["needs_minutes"] == [{"id": t["id"], "title": "strength day"}]
+    api.patch(f"/todos/{t['id']}", {"minutes_spent": 10})
+    nxt = _child(api, t["id"])
+    assert nxt["estimate_minutes"] == 10
+    # So the next one counts on its own, without asking.
+    assert _tick(api, nxt["id"])["minutes_spent"] == 10
+    assert _progress(api)["needs_minutes"] == []
+
+
+def test_dont_count_teaches_nothing(api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "car wash", "recurrence_interval": 1,
+                            "recurrence_unit": "weeks"}).get_json()
+    _tick(api, t["id"])
+    api.patch(f"/todos/{t['id']}", {"minutes_spent": 0})
+    assert _child(api, t["id"])["estimate_minutes"] is None

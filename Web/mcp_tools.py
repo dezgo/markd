@@ -104,12 +104,15 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Tick a todo off (done=true, the default) or untick it. Ticking a repeating todo "
             "creates its next occurrence. minutes is how long it took, for the person's daily "
-            "effort tally (defaults to the todo's estimate); the result includes today's tally."
+            "effort tally (defaults to the timer if they started one, else the todo's estimate); "
+            "the result includes today's tally. skip=true lets a repeating todo go without doing "
+            "it: the next occurrence comes as usual and no minutes count."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {"todo_id": {"type": "integer"}, "done": {"type": "boolean"},
-                           "minutes": {"type": "integer", "minimum": 0, "maximum": 600}},
+                           "minutes": {"type": "integer", "minimum": 0, "maximum": 600},
+                           "skip": {"type": "boolean"}},
             "required": ["todo_id"],
             "additionalProperties": False,
         },
@@ -167,6 +170,7 @@ def _todo_dict(t: Todo, tz) -> dict:
         "overdue": (not t.done) and bool(t.deadline) and scheduling.is_overdue(t.due_at, t.due_on, tz),
         "ready": (not t.done) and not t.deadline and scheduling.is_overdue(t.due_at, t.due_on, tz),
         "repeat": _repeat_text(t),
+        "skipped": bool(t.skipped),
         "notes": t.notes or "",
     }
 
@@ -272,7 +276,9 @@ def add_todo(uid: int, args: dict) -> dict:
 def complete_todo(uid: int, args: dict) -> dict:
     tz = _user_tz(uid)
     data = {"done": args.get("done", True) is not False}
-    if args.get("minutes") is not None:
+    if args.get("skip"):
+        data = {"skip": True}
+    elif args.get("minutes") is not None:
         data["minutes_spent"] = args["minutes"]
     todo = update_for(uid, int(args["todo_id"]), data)
     if todo is None:

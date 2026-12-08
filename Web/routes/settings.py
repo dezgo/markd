@@ -1,4 +1,4 @@
-"""User settings: the daily overdue check, timezone, and theme."""
+"""User settings: the daily overdue check, daily effort target, timezone, and theme."""
 
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -60,6 +60,12 @@ def update_settings():
         if theme not in THEMES:
             return jsonify({"error": f"theme must be one of: {', '.join(sorted(THEMES))}"}), 400
         s.theme = theme
+
+    if "daily_target_minutes" in data:
+        raw = data["daily_target_minutes"]
+        if isinstance(raw, bool) or not isinstance(raw, int) or not 5 <= raw <= 480:
+            return jsonify({"error": "daily_target_minutes must be a whole number from 5 to 480"}), 400
+        s.daily_target_minutes = raw
 
     db.session.commit()
     return jsonify(s.to_dict())

@@ -21,7 +21,7 @@
     .settings-card .blurb { color: var(--muted, #6b7280); font-size: 0.85rem; margin: 0 0 1rem; line-height: 1.4; }
     .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; }
     .settings-row label { font-size: 0.92rem; }
-    .settings-row input[type="time"] {
+    .settings-row input[type="time"], .settings-row select {
       font-size: 0.95rem; padding: 0.4rem 0.6rem;
       border: 1px solid var(--border, #e5e7eb); border-radius: 6px; background: #fff;
     }
@@ -88,8 +88,25 @@
   <h1 style="font-size: 1.2rem; margin: 0.5rem 0 0;">Settings</h1>
 
   <section class="settings-card">
-    <h2>Daily overdue check</h2>
-    <p class="blurb">If you have anything overdue, you'll get one bundled reminder at this time each day. No overdue stuff, no notification.</p>
+    <h2>Daily effort target</h2>
+    <p class="blurb">Do this much on your list and the day's a win, however many tasks are left. Minutes come from each task's "takes about", or what you pick when you tick it off.</p>
+    <div class="settings-row">
+      <label for="setting-target">Minutes a day</label>
+      <select id="setting-target">
+        {% for m in [15, 30, 45, 60, 90, 120] %}
+        <option value="{{ m }}"{% if settings.daily_target_minutes == m %} selected{% endif %}>{{ m }} min</option>
+        {% endfor %}
+        {% if settings.daily_target_minutes not in [15, 30, 45, 60, 90, 120] %}
+        <option value="{{ settings.daily_target_minutes }}" selected>{{ settings.daily_target_minutes }} min</option>
+        {% endif %}
+      </select>
+    </div>
+    <p class="save-status" id="target-status"></p>
+  </section>
+
+  <section class="settings-card">
+    <h2>Daily deadline check</h2>
+    <p class="blurb">If a deadline has passed, you'll get one bundled reminder at this time each day. Flexible tasks never nag — they wait in "ready when you are".</p>
 
     <div class="settings-row">
       <label for="setting-enabled">Enabled</label>
@@ -190,6 +207,27 @@
       statusEl.className = 'save-status bad';
     }
   }
+
+  const targetEl = document.getElementById('setting-target');
+  const targetStatus = document.getElementById('target-status');
+  targetEl.addEventListener('change', async () => {
+    targetStatus.textContent = 'Saving…';
+    targetStatus.className = 'save-status';
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ daily_target_minutes: parseInt(targetEl.value, 10) }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+      targetStatus.textContent = 'Saved';
+      targetStatus.className = 'save-status ok';
+      setTimeout(() => { targetStatus.textContent = ''; }, 1600);
+    } catch (err) {
+      targetStatus.textContent = 'Save failed: ' + err.message;
+      targetStatus.className = 'save-status bad';
+    }
+  });
 
   enabledEl.addEventListener('change', () => {
     applyEnabledState();

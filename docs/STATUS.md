@@ -27,9 +27,19 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v81** (2026-12-07).
+Live at **v82** (2026-12-08).
 
 Recent:
+- v82: **flexible by default, deadlines opt-in, effort tally.** Every task is flexible unless its
+  "Deadline" box is ticked (`Todo.deadline`). A flexible task past its date sits in a folded
+  "Ready when you are · N" group, not Overdue, and never goes in the daily nag. Only deadlines
+  go overdue. A flexible "every N" repeat counts from the day it was done (`_spawn_next`).
+  Weekday-pinned and month-rule repeats keep their days but skip the one just done, even when it
+  was done early. Ticking records `done_at` + `minutes_spent` (the estimate, or a 5/15/30/1 h
+  chip in the toast). A strip at the top shows today's minutes against the daily target
+  (Settings, default 30), this week's total and the streak (`progress.py`,
+  `GET /todos/progress`). "Takes about" is now its own field, not tied to "Suggest when I have
+  time". The connector takes `deadline` on add/edit and `minutes` on complete.
 - v81: empty screen says "no tasks set up yet" when nothing is tagged in that category.
 - v80: **"What can I do now?"** button on the main screen. Pick House or ComputerWhiz and 5/15/30
   min; it shows one opted-in task that fits (overdue first, then dated, then undated, then oldest).
@@ -60,10 +70,11 @@ Deploy runbook: `Web/deploy/README.md`.
 - [ ] `deploy.sh`'s "only deploy from main" guard has never been tested end to end on prod.
 - [ ] Delete the two merged remote branches `restructure/monorepo` and `backend/scaffold`.
 
-- [ ] "What can I do now?" next iterations (deferred from v80): completion-based chore scheduling
-  (ticking a 4-weekly chore early currently schedules the next one from its old due date, not from
-  today), smarter ranking from what's been done recently, splitting big chores into small jobs,
-  a weekly done tally, and suggest fields in the AI connector.
+- [ ] "What can I do now?" next iterations (deferred from v80): smarter ranking from what's been
+  done recently, splitting big chores into small jobs, and suggest/estimate fields in the AI
+  connector. (Completion-based scheduling and the weekly tally shipped in v82.)
+- [ ] Done tasks' minutes can only be corrected through the API (`PATCH minutes_spent`); done rows
+  aren't tappable (same gap as duplicating).
 
 Deliberately left as-is:
 - Signup says "an account with that email already exists". That reveals which addresses have

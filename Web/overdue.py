@@ -56,7 +56,10 @@ def users_with_nag_due_now(now_utc: datetime) -> set:
 
 
 def overdue_for_user(user_id: int, today_local: date, now_utc: datetime):
-    """A user's overdue todos.
+    """A user's overdue todos: deadline todos only.
+
+    A flexible todo past its date is "ready when you are", not overdue, and
+    never nags (see Todo.deadline).
 
     Two conditions because the two storage shapes mean different things: a
     timed todo is late once its instant has arrived, an all-day todo only once
@@ -66,6 +69,7 @@ def overdue_for_user(user_id: int, today_local: date, now_utc: datetime):
     return Todo.query.filter(
         Todo.user_id == user_id,
         Todo.done == False,
+        Todo.deadline == True,
         db.or_(
             db.and_(Todo.due_at != None, Todo.due_at <= now_utc),
             db.and_(Todo.due_on != None, Todo.due_on < today_local),

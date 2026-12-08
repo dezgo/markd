@@ -10,6 +10,7 @@ from datetime import date, datetime, timezone
 
 from flask import Blueprint, abort, jsonify, request
 
+import progress
 import scheduling
 import suggest
 from accounts import current_user_id, require_api_key
@@ -46,6 +47,24 @@ def _read_suggest(data, current_category=None, current_minutes=None):
     if category and minutes is None:
         raise _BadRequest("estimate_minutes is required when suggest_category is set")
     return fields
+
+
+#: The most minutes one ticked-off task can add to the day's tally.
+MAX_MINUTES_SPENT = 600
+
+
+def _read_minutes_spent(data):
+    """The minutes_spent a payload sets: None for absent or cleared. Raises _BadRequest."""
+    raw = data.get("minutes_spent")
+    if raw in (None, ""):
+        return None
+    try:
+        mins = int(raw)
+    except (TypeError, ValueError):
+        raise _BadRequest("minutes_spent must be a whole number")
+    if isinstance(raw, bool) or not 0 <= mins <= MAX_MINUTES_SPENT:
+        raise _BadRequest(f"minutes_spent must be between 0 and {MAX_MINUTES_SPENT}")
+    return mins
 
 
 def _read_due(data, key_date="due_date", key_time="due_time"):
@@ -132,6 +151,16 @@ def get_suggestions():
     return jsonify([t.to_dict() for t in suggest.eligible(todos, category, minutes)])
 
 
+@bp.route("/todos/progress", methods=["GET"])
+@require_api_key
+def get_progress():
+    """Today's effort against the daily target, this week's total and the streak."""
+    uid = current_user_id()
+    s = db.session.get(UserSettings, uid)
+    target = (s.daily_target_minutes if s else None) or 30
+    return jsonify(progress.summary(uid, _user_tz(uid), target))
+
+
 def create_for(uid: int, data: dict) -> Todo:
     """Create a todo for `uid` from an API-shaped payload. Raises _BadRequest.
 
@@ -153,6 +182,7 @@ def create_for(uid: int, data: dict) -> Todo:
         user_id=uid, title=title, due_at=due_at, due_on=due_on,
         notes=data.get("notes") or None,
         recurrence_interval=interval, recurrence_unit=unit, recurrence_days=days_csv,
+        deadline=bool(data.get("deadline")),
         **suggest_fields,
     )
     db.session.add(todo)
@@ -179,7 +209,19 @@ def _spawn_next(todo, tz):
     """
     today_local = scheduling.today_in(tz)
     local_time = scheduling.local_time_of(todo.due_at, tz)
-    base = scheduling.local_date_of(todo.due_at, todo.due_on, tz) or today_local
+    due_local = scheduling.local_date_of(todo.due_at, todo.due_on, tz)
+    # A flexible todo's date was only ever a suggestion, so an "every N" repeat
+    # counts from the day it was actually done: a weekly chore done four weeks
+    # late is next due a week from now, not in two days' time. Repeats pinned
+    # to calendar days (Mon/Wed/Fri, last Friday of the month) stay on those
+    # days, but skip the occurrence just done even when it was done early. A
+    # deadline keeps its calendar.
+    if todo.deadline:
+        base = due_local or today_local
+    elif todo.recurrence_days or todo.recurrence_unit == "monthly-lastday":
+        base = max(due_local or today_local, today_local)
+    else:
+        base = today_local
 
     nxt = next_due_date(base, todo.recurrence_interval, todo.recurrence_unit,
                         todo.recurrence_days)
@@ -195,6 +237,7 @@ def _spawn_next(todo, tz):
         recurrence_interval=todo.recurrence_interval,
         recurrence_unit=todo.recurrence_unit,
         recurrence_days=todo.recurrence_days,
+        deadline=todo.deadline,
         # The next instance of an opted-in chore stays opted in.
         suggest_category=todo.suggest_category,
         estimate_minutes=todo.estimate_minutes,
@@ -214,6 +257,7 @@ def update_for(uid: int, todo_id: int, data: dict):
     tz = _user_tz(todo.user_id)
     # Validated before anything changes, so a bad value leaves the todo as it was.
     suggest_fields = _read_suggest(data, todo.suggest_category, todo.estimate_minutes)
+    minutes_spent = _read_minutes_spent(data) if "minutes_spent" in data else None
 
     if "title" in data:
         title = (data["title"] or "").strip()
@@ -232,7 +276,22 @@ def update_for(uid: int, todo_id: int, data: dict):
                                          user_id=todo.user_id).first()
             if child:
                 db.session.delete(child)
+        if new_done and not todo.done:
+            todo.done_at = scheduling.now_utc()
+            # Effort for the daily tally: what the client says it took, else
+            # the estimate. Unknown counts as nothing rather than a guess.
+            todo.minutes_spent = (minutes_spent if "minutes_spent" in data
+                                  else todo.estimate_minutes)
+        elif not new_done:
+            todo.done_at = None
+            todo.minutes_spent = None
         todo.done = new_done
+    elif "minutes_spent" in data and todo.done:
+        # Correcting a finished task's minutes after the fact.
+        todo.minutes_spent = minutes_spent
+
+    if "deadline" in data:
+        todo.deadline = bool(data["deadline"])
 
     if "recurrence_interval" in data or "recurrence_unit" in data or "recurrence_days" in data:
         interval, unit, days_csv, err = parse_recurrence(data)

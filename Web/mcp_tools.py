@@ -14,9 +14,10 @@ There is deliberately no delete tool.
 from datetime import date, timedelta
 from typing import Any
 
+import progress
 import scheduling
 from database import db
-from models import Todo
+from models import Todo, UserSettings
 from routes.todos import _BadRequest, _user_tz, create_for, update_for
 
 WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]  # JS numbering, as stored
@@ -57,6 +58,10 @@ _FIELDS = {
                  "description": "HH:MM, 24-hour, the person's LOCAL time. A time gets a push "
                                 "reminder; a date without one is all-day and doesn't."},
     "repeat": _REPEAT,
+    "deadline": {"type": "boolean",
+                 "description": "True only for a real cut-off (a bill, a renewal). Default false: the date "
+                                "is a suggestion, a missed one is 'ready' rather than overdue, and a repeat "
+                                "counts from the day it was done. Only deadlines go overdue and nag."},
 }
 
 _READ = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
@@ -98,11 +103,13 @@ TOOLS: list[dict[str, Any]] = [
         "title": "Tick off a todo",
         "description": (
             "Tick a todo off (done=true, the default) or untick it. Ticking a repeating todo "
-            "creates its next occurrence."
+            "creates its next occurrence. minutes is how long it took, for the person's daily "
+            "effort tally (defaults to the todo's estimate); the result includes today's tally."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": {"todo_id": {"type": "integer"}, "done": {"type": "boolean"}},
+            "properties": {"todo_id": {"type": "integer"}, "done": {"type": "boolean"},
+                           "minutes": {"type": "integer", "minimum": 0, "maximum": 600}},
             "required": ["todo_id"],
             "additionalProperties": False,
         },
@@ -113,7 +120,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "markd_update_todo",
         "title": "Update a todo",
         "description": (
-            "Change a todo's title, notes, due date/time or repeat. Only the fields sent change; "
+            "Change a todo's title, notes, due date/time, repeat or deadline flag. Only the fields sent change; "
             "notes replaces the whole note. Send due_date null to clear the date and time."
         ),
         "inputSchema": {
@@ -155,7 +162,10 @@ def _todo_dict(t: Todo, tz) -> dict:
         "done": bool(t.done),
         "due_date": local_day.isoformat() if local_day else None,
         "due_time": local_time.strftime("%H:%M") if local_time else None,
-        "overdue": (not t.done) and scheduling.is_overdue(t.due_at, t.due_on, tz),
+        "deadline": bool(t.deadline),
+        # Only a deadline can be overdue; a flexible todo past its date is ready.
+        "overdue": (not t.done) and bool(t.deadline) and scheduling.is_overdue(t.due_at, t.due_on, tz),
+        "ready": (not t.done) and not t.deadline and scheduling.is_overdue(t.due_at, t.due_on, tz),
         "repeat": _repeat_text(t),
         "notes": t.notes or "",
     }
@@ -251,7 +261,7 @@ def add_todo(uid: int, args: dict) -> dict:
             return {"created": False, "message": "An identical todo was just added, so nothing new was saved.",
                     **_todo_dict(t, tz)}
 
-    data = {"title": title, "notes": args.get("notes")}
+    data = {"title": title, "notes": args.get("notes"), "deadline": bool(args.get("deadline"))}
     data.update(_wire_due(_parse_date(args.get("due_date")), _parse_time(args.get("due_time")), tz))
     if args.get("repeat") is not None:
         data.update(_wire_repeat(args["repeat"]))
@@ -261,10 +271,15 @@ def add_todo(uid: int, args: dict) -> dict:
 
 def complete_todo(uid: int, args: dict) -> dict:
     tz = _user_tz(uid)
-    todo = update_for(uid, int(args["todo_id"]), {"done": args.get("done", True) is not False})
+    data = {"done": args.get("done", True) is not False}
+    if args.get("minutes") is not None:
+        data["minutes_spent"] = args["minutes"]
+    todo = update_for(uid, int(args["todo_id"]), data)
     if todo is None:
         raise ToolError("No todo with that id.")
     result = _todo_dict(todo, tz)
+    s = db.session.get(UserSettings, uid)
+    result["today_progress"] = progress.summary(uid, tz, (s.daily_target_minutes if s else None) or 30)
     nxt = Todo.query.filter_by(spawned_from_id=todo.id, done=False, user_id=uid).first() if todo.done else None
     if nxt is not None:
         result["next_occurrence"] = _todo_dict(nxt, tz)
@@ -278,7 +293,7 @@ def update_todo(uid: int, args: dict) -> dict:
         raise ToolError("No todo with that id.")
 
     data: dict = {}
-    for key in ("title", "notes"):
+    for key in ("title", "notes", "deadline"):
         if key in args:
             data[key] = args[key]
     if "due_date" in args or "due_time" in args:

@@ -7,7 +7,11 @@ let filter = 'active';
 let editingId = null;
 let showUpcoming = false;
 let formMode = 'someday';  // 'someday' | 'schedule'
-const TODAY_GROUPS = new Set(['Overdue', 'Today']);
+const TODAY_GROUPS = new Set(['Overdue', 'Today', 'Ready']);
+// The "ready when you are" list starts folded away: past-date flexible tasks
+// are there when wanted, not a pile on the screen.
+const READY_OPEN_KEY = 'markd_ready_open';
+let readyOpen = localStorage.getItem(READY_OPEN_KEY) === '1';
 
 const list = document.getElementById('todo-list');
 const emptyMsg = document.getElementById('empty-msg');
@@ -33,10 +37,11 @@ const formDuplicateBtn = document.getElementById('form-duplicate-btn');
 const fab = document.getElementById('fab');
 const newSuggestCategory = document.getElementById('new-suggest-category');
 const newEstimate = document.getElementById('new-estimate');
+const newDeadline = document.getElementById('new-deadline');
 
-// The estimate only means something once a task is opted in.
+// A suggested task needs an estimate to know whether it fits the time.
 function syncSuggestControls() {
-  newEstimate.hidden = !newSuggestCategory.value;
+  if (newSuggestCategory.value && !newEstimate.value) newEstimate.value = '15';
 }
 newSuggestCategory.addEventListener('change', syncSuggestControls);
 
@@ -236,11 +241,15 @@ function renderTodoItem(todo) {
   li.dataset.id = todo.id;
 
   const due = formatDue(todo.due_date, todo.due_time);
+  // Only a deadline is ever overdue. A flexible task past its date is just ready.
+  const late = due && due.overdue && todo.deadline && !todo.done;
   const dueHtml = due
-    ? `<div class="todo-due${due.overdue ? ' is-overdue' : ''}">${due.overdue ? '⚠ ' : ''}${due.label}</div>`
+    ? `<div class="todo-due${late ? ' is-overdue' : ''}">${late ? '⚠ ' : ''}${due.label}</div>`
     : (todo.done ? '' : `<div class="todo-due is-empty">+ due</div>`);
   const recurLabel = formatRecurrence(todo);
   const recurHtml = recurLabel ? `<span class="todo-recur">${recurLabel}</span>` : '';
+  const deadlineHtml = todo.deadline && !todo.done ? `<span class="todo-deadline">deadline</span>` : '';
+  const minutesHtml = todo.done && todo.minutes_spent ? `<span class="todo-recur">${formatMinutes(todo.minutes_spent)}</span>` : '';
 
   const showNotes = todo.notes || !todo.done;
   const notesHtml = showNotes
@@ -263,7 +272,7 @@ function renderTodoItem(todo) {
     <div class="todo-body" title="${todo.done ? '' : 'Tap to edit'}">
       <div class="todo-title">${linkify(todo.title)}${editHint}</div>
       ${notesHtml}
-      <div class="todo-meta">${dueHtml}${recurHtml}</div>
+      <div class="todo-meta">${dueHtml}${deadlineHtml}${recurHtml}${minutesHtml}</div>
     </div>
     <button class="todo-delete" aria-label="Delete todo">✕</button>
   `;
@@ -278,7 +287,14 @@ function renderTodoItem(todo) {
   return li;
 }
 
-const GROUP_ORDER = ['Overdue', 'Today', 'Tomorrow', 'This week', 'Later'];
+const GROUP_ORDER = ['Overdue', 'Today', 'Ready', 'Tomorrow', 'This week', 'Later'];
+const GROUP_LABELS = { Ready: 'Ready when you are' };
+
+function formatMinutes(m) {
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `${h} h ${r} min` : `${h} h`;
+}
 
 function groupForTodo(t) {
   if (!t.due_date) return 'Later';  // recurring-without-date safety net
@@ -293,7 +309,7 @@ function groupForTodo(t) {
   }
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const days = Math.round((dueLocalDate - today) / 86400000);
-  if (days < 0) return 'Overdue';
+  if (days < 0) return t.deadline ? 'Overdue' : 'Ready';
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
   if (days < 7) return 'This week';
@@ -322,7 +338,7 @@ function render() {
   const groups = Object.fromEntries(GROUP_ORDER.map(g => [g, []]));
   visible.forEach(t => groups[groupForTodo(t)].push(t));
 
-  const todayCount = groups['Overdue'].length + groups['Today'].length;
+  const todayCount = groups['Overdue'].length + groups['Today'].length + groups['Ready'].length;
   const upcomingCount = visible.length - todayCount;
 
   // Decide which groups to show
@@ -333,7 +349,21 @@ function render() {
     if (groups[name].length === 0) continue;
     const header = document.createElement('li');
     header.className = 'todo-group-header' + (name === 'Overdue' ? ' is-overdue' : '');
-    header.textContent = name;
+    if (name === 'Ready') {
+      // Folded by default: a count, not a pile.
+      header.classList.add('is-ready');
+      header.innerHTML = `<button type="button" aria-expanded="${readyOpen}">${GROUP_LABELS.Ready} · ${groups.Ready.length} <span aria-hidden="true">${readyOpen ? '▾' : '▸'}</span></button>`;
+      header.querySelector('button').addEventListener('click', () => {
+        readyOpen = !readyOpen;
+        localStorage.setItem(READY_OPEN_KEY, readyOpen ? '1' : '0');
+        render();
+      });
+      list.appendChild(header);
+      if (readyOpen) groups.Ready.forEach(t => list.appendChild(renderTodoItem(t)));
+      renderedItems += groups.Ready.length;
+      continue;
+    }
+    header.textContent = GROUP_LABELS[name] || name;
     list.appendChild(header);
     groups[name].forEach(t => list.appendChild(renderTodoItem(t)));
     renderedItems += groups[name].length;
@@ -424,8 +454,8 @@ function resetFormFields() {
   monthlyWeekdaySelect.value = '';
   syncRecurControls();
   newSuggestCategory.value = '';
-  newEstimate.value = '15';
-  syncSuggestControls();
+  newEstimate.value = '';
+  newDeadline.checked = false;
   setFormMode('someday');
 }
 
@@ -465,14 +495,14 @@ function populateFormFromTodo(todo) {
   syncRecurControls();
 
   newSuggestCategory.value = todo.suggest_category || '';
-  newEstimate.value = String(todo.estimate_minutes || 15);
+  newEstimate.value = todo.estimate_minutes ? String(todo.estimate_minutes) : '';
   // An estimate that isn't one of the presets (set through the API) would
   // otherwise show blank and be lost on save.
   if (newEstimate.value === '' && todo.estimate_minutes) {
     newEstimate.add(new Option(`${todo.estimate_minutes} min`, String(todo.estimate_minutes)));
     newEstimate.value = String(todo.estimate_minutes);
   }
-  syncSuggestControls();
+  newDeadline.checked = !!todo.deadline;
 
   setFormMode(isSomeday(todo) ? 'someday' : 'schedule');
 }
@@ -593,8 +623,9 @@ function renderNow() {
     return;
   }
   const due = formatDue(t.due_date, t.due_time);
+  const late = due && due.overdue && t.deadline;
   const dueHtml = due
-    ? ` · <span class="${due.overdue ? 'is-overdue' : ''}">${due.overdue ? 'was due' : 'due'} ${due.label}</span>`
+    ? ` · <span class="${late ? 'is-overdue' : ''}">${late ? 'was due' : (due.overdue ? 'ready since' : 'due')} ${due.label}</span>`
     : '';
   const countHtml = nowList.length > 1
     ? `<span class="now-count">${nowIndex + 1} of ${nowList.length}</span>`
@@ -671,12 +702,53 @@ document.getElementById('now-done-btn').addEventListener('click', () => {
 // Toast helper
 // ---------------------------------------------------------------------------
 
-function makeToast(message) {
+const MINUTE_CHIPS = [5, 15, 30, 60];
+
+function makeToast(message, { chips = false, undo = true, seconds = 4 } = {}) {
   const toast = document.createElement('div');
-  toast.className = 'toast';
-  toast.innerHTML = `<span>${message}</span><button class="toast-undo">Undo</button><div class="toast-progress"></div>`;
+  toast.className = 'toast' + (chips ? ' has-chips' : '');
+  const chipsHtml = chips
+    ? `<span class="toast-chips">${MINUTE_CHIPS.map(m =>
+        `<button type="button" class="toast-chip" data-minutes="${m}">${m === 60 ? '1 h' : m}</button>`).join('')}</span>`
+    : '';
+  toast.innerHTML = `<span>${message}</span>${chipsHtml}${undo ? '<button class="toast-undo">Undo</button>' : ''}<div class="toast-progress" style="animation-duration:${seconds}s"></div>`;
   document.body.appendChild(toast);
   return toast;
+}
+
+// ---------------------------------------------------------------------------
+// Today's effort: the day is a win once enough minutes are done
+// ---------------------------------------------------------------------------
+
+const progressEl = document.getElementById('progress');
+let progress = null;
+
+function renderProgress() {
+  if (!progress) { progressEl.hidden = true; return; }
+  const { today_minutes: done, target_minutes: target, won, week_minutes: week, streak } = progress;
+  const pct = Math.min(100, Math.round(done / target * 100));
+  const head = won
+    ? `<strong>Today's a win ✅</strong> <span>${formatMinutes(done)} done</span>`
+    : `<strong>Today</strong> <span>${formatMinutes(done)} of ${formatMinutes(target)}</span>`;
+  const extras = [];
+  if (week) extras.push(`This week ${formatMinutes(week)}`);
+  if (streak > 1) extras.push(`🔥 ${streak}-day streak`);
+  progressEl.className = 'progress-card' + (won ? ' is-won' : '');
+  progressEl.innerHTML = `
+    <div class="progress-head">${head}</div>
+    <div class="progress-bar"><span style="width:${pct}%"></span></div>
+    ${extras.length ? `<div class="progress-extra">${extras.join(' · ')}</div>` : ''}`;
+  progressEl.hidden = false;
+}
+
+async function loadProgress() {
+  const before = progress;
+  try { progress = await api('/todos/progress'); } catch { return; }
+  renderProgress();
+  if (before && !before.won && progress.won) {
+    const t = makeToast("That's today's win 🎉", { undo: false, seconds: 3 });
+    setTimeout(() => dismissToastEl(t), 3000);
+  }
 }
 
 function dismissToastEl(toastEl) {
@@ -703,16 +775,19 @@ function withPendingApplied(all) {
 
 function commitToggle() {
   if (!pendingToggle) return;
-  const { todo, timeoutId, toastEl } = pendingToggle;
+  const { todo, timeoutId, toastEl, minutes } = pendingToggle;
   clearTimeout(timeoutId);
   dismissToastEl(toastEl);
   pendingToggle = null;
+  const body = { done: true };
+  if (minutes !== undefined) body.minutes_spent = minutes;
   api(`/todos/${todo.id}`, {
     method: 'PATCH',
-    body: JSON.stringify({ done: true }),
+    body: JSON.stringify(body),
   }).then(updated => {
     const idx = todos.findIndex(t => t.id === todo.id);
     if (idx !== -1) todos[idx] = updated;
+    loadProgress();
     if (updated.recurrence_unit) {
       return api('/todos').then(all => { todos = withPendingApplied(all); });
     }
@@ -727,6 +802,7 @@ function toggleDone(todo) {
       method: 'PATCH',
       body: JSON.stringify({ done: false }),
     }).then(updated => {
+      loadProgress();
       return api('/todos').then(all => { todos = withPendingApplied(all); });
     }).then(() => render());
     return;
@@ -736,9 +812,19 @@ function toggleDone(todo) {
   if (idx !== -1) todos[idx] = { ...todos[idx], done: true };
   render();
 
-  const toastEl = makeToast('Task done');
-  const timeoutId = setTimeout(commitToggle, 4000);
+  // With an estimate the minutes are known; without one, ask with a tap.
+  // Tapping a chip saves straight away; letting it time out counts nothing.
+  const est = todo.estimate_minutes;
+  const toastEl = est
+    ? makeToast(`Done · ${formatMinutes(est)}`)
+    : makeToast('How long?', { chips: true, seconds: 7 });
+  const timeoutId = setTimeout(commitToggle, est ? 4000 : 7000);
   pendingToggle = { todo, timeoutId, toastEl };
+  toastEl.querySelectorAll('.toast-chip').forEach(b => b.addEventListener('click', () => {
+    if (!pendingToggle || pendingToggle.todo !== todo) return;
+    pendingToggle.minutes = +b.dataset.minutes;
+    commitToggle();
+  }));
 
   toastEl.querySelector('.toast-undo').addEventListener('click', () => {
     clearTimeout(pendingToggle.timeoutId);
@@ -864,13 +950,19 @@ function buildPayload({ forUpdate }) {
     payload.notes = null;
   }
 
-  if (newSuggestCategory.value) {
-    payload.suggest_category = newSuggestCategory.value;
+  if (newEstimate.value) {
     payload.estimate_minutes = parseInt(newEstimate.value, 10);
   } else if (forUpdate) {
-    payload.suggest_category = null;
     payload.estimate_minutes = null;
   }
+  if (newSuggestCategory.value) {
+    payload.suggest_category = newSuggestCategory.value;
+  } else if (forUpdate) {
+    payload.suggest_category = null;
+  }
+
+  // A deadline needs a date to be a deadline; someday tasks never are.
+  payload.deadline = formMode === 'schedule' && newDeadline.checked;
 
   return payload;
 }
@@ -1144,6 +1236,7 @@ function isUserBusy() {
 async function poll() {
   if (document.hidden || isUserBusy() || pendingToggle || pendingDelete) return;
   try { await load(); } catch {}
+  loadProgress();
 }
 
 function startPolling() {
@@ -1203,6 +1296,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 load();
+loadProgress();
 setupPush();
 startPolling();
 checkServerVersion();  // also check on startup

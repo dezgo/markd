@@ -31,6 +31,8 @@
   <!-- Notifications onboarding banner -->
   <div id="notif-banner" class="notif-banner" hidden></div>
 
+  <div id="progress" class="progress-card" aria-live="polite" hidden></div>
+
   <button type="button" id="now-btn" class="now-btn">What can I do now?</button>
 
   <!-- Filter tabs -->
@@ -127,6 +129,11 @@
         <span class="form-label">Time</span>
         <input id="new-due-time" type="time">
       </div>
+      <label class="form-check">
+        <input type="checkbox" id="new-deadline">
+        <span><strong>Deadline</strong> — it really must be done by this date.
+          Only deadlines go overdue and nag; everything else is flexible.</span>
+      </label>
     </div>
 
     <label class="form-field">
@@ -135,23 +142,28 @@
     </label>
 
     <div class="form-field">
+      <span class="form-label">Takes about</span>
+      <select id="new-estimate" aria-label="Takes about">
+        <option value="" selected>Not sure</option>
+        <option value="5">5 min</option>
+        <option value="10">10 min</option>
+        <option value="15">15 min</option>
+        <option value="20">20 min</option>
+        <option value="30">30 min</option>
+        <option value="45">45 min</option>
+        <option value="60">1 hour</option>
+        <option value="90">1½ hours</option>
+        <option value="120">2 hours</option>
+      </select>
+    </div>
+
+    <div class="form-field">
       <span class="form-label">Suggest when I have time</span>
-      <div class="form-row">
-        <select id="new-suggest-category" aria-label="Suggestion category">
-          <option value="" selected>Off</option>
-          <option value="house">House</option>
-          <option value="computerwhiz">ComputerWhiz</option>
-        </select>
-        <select id="new-estimate" aria-label="Estimated time" hidden>
-          <option value="5">5 min</option>
-          <option value="10">10 min</option>
-          <option value="15" selected>15 min</option>
-          <option value="20">20 min</option>
-          <option value="30">30 min</option>
-          <option value="45">45 min</option>
-          <option value="60">1 hour</option>
-        </select>
-      </div>
+      <select id="new-suggest-category" aria-label="Suggestion category">
+        <option value="" selected>Off</option>
+        <option value="house">House</option>
+        <option value="computerwhiz">ComputerWhiz</option>
+      </select>
     </div>
 
     <button type="button" id="form-duplicate-btn" class="form-duplicate-btn" hidden>Duplicate todo</button>

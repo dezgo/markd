@@ -108,6 +108,14 @@ class Todo(db.Model):
     # are set; null means it hasn't been opted in.
     suggest_category = db.Column(db.String(20), nullable=True)
     estimate_minutes = db.Column(db.Integer, nullable=True)
+    # Most todos are flexible: the date is a suggestion. A missed flexible todo
+    # is "ready when you are", never overdue, and its repeat counts from the
+    # day it was actually done. Only a deadline todo goes overdue and nags.
+    deadline = db.Column(db.Boolean, default=False, nullable=False)
+    # When it was ticked off (UTC) and the minutes of effort it earned, for
+    # the daily effort tally (progress.py). Both cleared on untick.
+    done_at = db.Column(db.DateTime, nullable=True, index=True)
+    minutes_spent = db.Column(db.Integer, nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(
         db.DateTime,
@@ -140,6 +148,9 @@ class Todo(db.Model):
             "recurrence_days": self.recurrence_days,
             "suggest_category": self.suggest_category,
             "estimate_minutes": self.estimate_minutes,
+            "deadline": bool(self.deadline),
+            "done_at": self.done_at.isoformat() if self.done_at else None,
+            "minutes_spent": self.minutes_spent,
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
         }
@@ -178,6 +189,8 @@ class UserSettings(db.Model):
     timezone = db.Column(db.String(64), default="UTC", nullable=False)  # IANA name
     last_overdue_check_date = db.Column(db.Date, nullable=True)  # last day a nag fired, in user's local TZ
     theme = db.Column(db.String(16), default="indigo", nullable=False)
+    # Minutes of to-do effort that make a day a win.
+    daily_target_minutes = db.Column(db.Integer, default=30, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(
         db.DateTime,
@@ -192,6 +205,7 @@ class UserSettings(db.Model):
             "overdue_check_time": self.overdue_check_time,
             "timezone": self.timezone,
             "theme": self.theme,
+            "daily_target_minutes": self.daily_target_minutes,
         }
 
 

@@ -47,9 +47,13 @@ def _setup(flask_app, nag_time="07:00"):
             db.session.flush()
         db.session.add(UserSettings(user_id=user.id, timezone="Australia/Sydney",
                                     overdue_check_time=nag_time))
+        # Deadlines: only those go overdue and into the nag.
         db.session.add(Todo(user_id=user.id, title="Upload receipts",
-                            due_on=date(2026, 10, 31)))
-        db.session.add(Todo(user_id=user.id, title="Strength day", due_at=DUE))
+                            due_on=date(2026, 10, 31), deadline=True))
+        db.session.add(Todo(user_id=user.id, title="Strength day", due_at=DUE, deadline=True))
+        # A flexible task past its date is "ready", never in the nag.
+        db.session.add(Todo(user_id=user.id, title="Clean the toilet",
+                            due_on=date(2026, 10, 20)))
         db.session.commit()
         return user.id
 

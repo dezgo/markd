@@ -44,7 +44,17 @@ def summary(user_id: int, tz, target: int, today: date | None = None) -> dict:
         day -= timedelta(days=1)
 
     today_minutes = by_day.get(today, 0)
+    since_utc = scheduling.due_fields(today, datetime.min.time(), tz)[0]
+    # Ticked off today with no minutes: the strip keeps asking until answered,
+    # rather than a toast that disappears unnoticed.
+    unanswered = Todo.query.filter(
+        Todo.user_id == user_id,
+        Todo.done == True,  # noqa: E712
+        Todo.done_at >= since_utc,
+        Todo.minutes_spent == None,  # noqa: E711
+    ).order_by(Todo.done_at).all()
     return {
+        "needs_minutes": [{"id": t.id, "title": t.title} for t in unanswered],
         "today": today.isoformat(),
         "today_minutes": today_minutes,
         "target_minutes": target,

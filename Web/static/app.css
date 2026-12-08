@@ -1288,19 +1288,19 @@ body.form-open .fab { display: none; }
 .form-check input { margin-top: 0.2rem; width: 1.05rem; height: 1.05rem; flex-shrink: 0; accent-color: var(--accent); }
 .form-check strong { color: var(--text); }
 
-/* ---- "How long?" chips in the tick toast ---- */
 
-.toast-chips { display: flex; gap: 0.35rem; position: relative; z-index: 1; }
-.toast-chip {
-  background: rgba(255,255,255,0.12);
-  border: 1px solid rgba(255,255,255,0.35);
-  color: #fff;
-  min-width: 2.4rem;
-  padding: 0.3rem 0.5rem;
+.progress-ask { margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--border); font-size: 0.85rem; }
+.progress-ask-title { display: block; margin-bottom: 0.4rem; }
+.progress-ask-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.progress-ask-chips button {
+  padding: 0.35rem 0.7rem;
+  border: 1px solid rgba(var(--accent-rgb), 0.4);
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent-dark);
   border-radius: 6px;
   font: inherit;
   font-size: 0.85rem;
+  font-weight: 600;
   cursor: pointer;
 }
-.toast-chip:hover { background: rgba(255,255,255,0.22); }
-.toast.has-chips { gap: 0.6rem; }
+.progress-ask-chips button.is-skip { background: none; border-color: var(--border); color: var(--muted); font-weight: 500; }

@@ -27,9 +27,11 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v82** (2026-12-08).
+Live at **v83** (2026-12-08).
 
 Recent:
+- v83: "how long did it take?" moved out of the undo toast (its countdown read as undo, so Derek
+  ignored it) into the Today strip, where it stays until answered or skipped (`needs_minutes`).
 - v82: **flexible by default, deadlines opt-in, effort tally.** Every task is flexible unless its
   "Deadline" box is ticked (`Todo.deadline`). A flexible task past its date sits in a folded
   "Ready when you are · N" group, not Overdue, and never goes in the daily nag. Only deadlines
@@ -73,8 +75,8 @@ Deploy runbook: `Web/deploy/README.md`.
 - [ ] "What can I do now?" next iterations (deferred from v80): smarter ranking from what's been
   done recently, splitting big chores into small jobs, and suggest/estimate fields in the AI
   connector. (Completion-based scheduling and the weekly tally shipped in v82.)
-- [ ] Done tasks' minutes can only be corrected through the API (`PATCH minutes_spent`); done rows
-  aren't tappable (same gap as duplicating).
+- [ ] Once answered, a done task's minutes can only be corrected through the API
+  (`PATCH minutes_spent`); done rows aren't tappable (same gap as duplicating).
 
 Deliberately left as-is:
 - Signup says "an account with that email already exists". That reveals which addresses have

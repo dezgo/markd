@@ -704,14 +704,10 @@ document.getElementById('now-done-btn').addEventListener('click', () => {
 
 const MINUTE_CHIPS = [5, 15, 30, 60];
 
-function makeToast(message, { chips = false, undo = true, seconds = 4 } = {}) {
+function makeToast(message, { undo = true, seconds = 4 } = {}) {
   const toast = document.createElement('div');
-  toast.className = 'toast' + (chips ? ' has-chips' : '');
-  const chipsHtml = chips
-    ? `<span class="toast-chips">${MINUTE_CHIPS.map(m =>
-        `<button type="button" class="toast-chip" data-minutes="${m}">${m === 60 ? '1 h' : m}</button>`).join('')}</span>`
-    : '';
-  toast.innerHTML = `<span>${message}</span>${chipsHtml}${undo ? '<button class="toast-undo">Undo</button>' : ''}<div class="toast-progress" style="animation-duration:${seconds}s"></div>`;
+  toast.className = 'toast';
+  toast.innerHTML = `<span>${message}</span>${undo ? '<button class="toast-undo">Undo</button>' : ''}<div class="toast-progress" style="animation-duration:${seconds}s"></div>`;
   document.body.appendChild(toast);
   return toast;
 }
@@ -733,11 +729,28 @@ function renderProgress() {
   const extras = [];
   if (week) extras.push(`This week ${formatMinutes(week)}`);
   if (streak > 1) extras.push(`🔥 ${streak}-day streak`);
+  // Anything ticked today without minutes stays here, asking, until answered.
+  const asks = (progress.needs_minutes || []).map(t => `
+    <div class="progress-ask" data-id="${t.id}">
+      <span class="progress-ask-title">How long did <strong>${escHtml(t.title)}</strong> take?</span>
+      <span class="progress-ask-chips">${MINUTE_CHIPS.map(m =>
+        `<button type="button" data-minutes="${m}">${m === 60 ? '1 h' : m + ' min'}</button>`).join('')}
+        <button type="button" data-minutes="0" class="is-skip" title="Don't count it">Skip</button></span>
+    </div>`).join('');
   progressEl.className = 'progress-card' + (won ? ' is-won' : '');
   progressEl.innerHTML = `
     <div class="progress-head">${head}</div>
     <div class="progress-bar"><span style="width:${pct}%"></span></div>
-    ${extras.length ? `<div class="progress-extra">${extras.join(' · ')}</div>` : ''}`;
+    ${extras.length ? `<div class="progress-extra">${extras.join(' · ')}</div>` : ''}
+    ${asks}`;
+  progressEl.querySelectorAll('.progress-ask button').forEach(b => b.addEventListener('click', async () => {
+    const id = +b.closest('.progress-ask').dataset.id;
+    b.closest('.progress-ask').remove();
+    try {
+      await api(`/todos/${id}`, { method: 'PATCH', body: JSON.stringify({ minutes_spent: +b.dataset.minutes }) });
+    } catch {}
+    loadProgress();
+  }));
   progressEl.hidden = false;
 }
 
@@ -775,12 +788,11 @@ function withPendingApplied(all) {
 
 function commitToggle() {
   if (!pendingToggle) return;
-  const { todo, timeoutId, toastEl, minutes } = pendingToggle;
+  const { todo, timeoutId, toastEl } = pendingToggle;
   clearTimeout(timeoutId);
   dismissToastEl(toastEl);
   pendingToggle = null;
   const body = { done: true };
-  if (minutes !== undefined) body.minutes_spent = minutes;
   api(`/todos/${todo.id}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
@@ -812,19 +824,13 @@ function toggleDone(todo) {
   if (idx !== -1) todos[idx] = { ...todos[idx], done: true };
   render();
 
-  // With an estimate the minutes are known; without one, ask with a tap.
-  // Tapping a chip saves straight away; letting it time out counts nothing.
+  // Without an estimate, the Today strip asks how long it took once the tick
+  // lands, and keeps asking until answered. Asking in this toast didn't work:
+  // its countdown reads as "undo", so the question went unseen.
   const est = todo.estimate_minutes;
-  const toastEl = est
-    ? makeToast(`Done · ${formatMinutes(est)}`)
-    : makeToast('How long?', { chips: true, seconds: 7 });
-  const timeoutId = setTimeout(commitToggle, est ? 4000 : 7000);
+  const toastEl = makeToast(est ? `Done · ${formatMinutes(est)}` : 'Task done');
+  const timeoutId = setTimeout(commitToggle, 4000);
   pendingToggle = { todo, timeoutId, toastEl };
-  toastEl.querySelectorAll('.toast-chip').forEach(b => b.addEventListener('click', () => {
-    if (!pendingToggle || pendingToggle.todo !== todo) return;
-    pendingToggle.minutes = +b.dataset.minutes;
-    commitToggle();
-  }));
 
   toastEl.querySelector('.toast-undo').addEventListener('click', () => {
     clearTimeout(pendingToggle.timeoutId);

@@ -160,3 +160,15 @@ def test_daily_target_setting(flask_app):
     assert r.status_code == 200 and r.get_json()["daily_target_minutes"] == 60
     assert client.patch("/api/settings", json={"daily_target_minutes": 0}).status_code == 400
     client.patch("/api/settings", json={"daily_target_minutes": 30})
+
+
+def test_ticks_without_minutes_stay_asked_until_answered(api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "mow"}).get_json()
+    est = api.post("/todos", {"title": "toilet", "estimate_minutes": 15}).get_json()
+    _tick(api, t["id"])
+    _tick(api, est["id"])
+    assert _progress(api)["needs_minutes"] == [{"id": t["id"], "title": "mow"}]
+    api.patch(f"/todos/{t['id']}", {"minutes_spent": 60})
+    p = _progress(api)
+    assert p["needs_minutes"] == [] and p["today_minutes"] == 75

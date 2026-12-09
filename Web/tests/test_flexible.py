@@ -147,6 +147,10 @@ def test_streak_counts_back_through_won_days(flask_app, api, set_timezone):
             db.session.add(Todo(user_id=1, title=f"d{days_ago}", done=True, minutes_spent=mins,
                                 due_on=day, created_at=datetime.combine(day, datetime.min.time()),
                                 done_at=datetime.combine(day, datetime.min.time()) + timedelta(hours=12)))
+        # Still open since 3 days ago, so that day's 10 minutes didn't clear the list.
+        day3 = today - timedelta(days=3)
+        db.session.add(Todo(user_id=1, title="left", due_on=day3,
+                            created_at=datetime.combine(day3, datetime.min.time())))
         db.session.commit()
     p = _progress(api)
     # Today not won yet: the streak still stands on yesterday and the day before.
@@ -348,3 +352,40 @@ def test_dont_count_while_ticking_keeps_the_estimate(api, set_timezone):
                             "recurrence_interval": 4, "recurrence_unit": "weeks"}).get_json()
     assert _tick(api, t["id"], minutes_spent=0, remember_minutes=True)["minutes_spent"] == 0
     assert _child(api, t["id"])["estimate_minutes"] == 15
+
+
+def test_clearing_the_list_is_a_win_however_quick(flask_app, api, set_timezone):
+    set_timezone("UTC")
+    today = date.today()
+    # 2 days ago: one 5-minute task, done that day. Yesterday: 30 min.
+    _add(flask_app, _day_todo(today, done_days_ago=2, due_days_ago=2, mins=5),
+         _day_todo(today, done_days_ago=1, due_days_ago=1, mins=30))
+    assert _progress(api)["streak"] == 2
+
+
+def test_a_day_isnt_cleared_while_something_is_left(flask_app, api, set_timezone):
+    set_timezone("UTC")
+    today = date.today()
+    # 2 days ago: one task done (5 min), another not done until yesterday.
+    _add(flask_app, _day_todo(today, done_days_ago=2, due_days_ago=2, mins=5),
+         _day_todo(today, done_days_ago=1, due_days_ago=2, mins=30))
+    assert _progress(api)["streak"] == 1
+
+
+def test_skipping_doesnt_clear_the_list(flask_app, api, set_timezone):
+    set_timezone("UTC")
+    today = date.today()
+    skipped = _day_todo(today, done_days_ago=2, due_days_ago=2, mins=0)
+    skipped.skipped = True
+    _add(flask_app, skipped, _day_todo(today, done_days_ago=1, due_days_ago=1, mins=30))
+    assert _progress(api)["streak"] == 1
+
+
+def test_clearing_today_wins_today(flask_app, api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "bins", "due_date": date.today().isoformat()}).get_json()
+    p = _progress(api)
+    assert p["won"] is False and p["cleared"] is False
+    _tick(api, t["id"], minutes_spent=2)
+    p = _progress(api)
+    assert p["won"] is True and p["cleared"] is True and p["streak"] == 1

@@ -27,12 +27,16 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v86** (2026-12-09).
+Live at **v87** (2026-12-09).
 
 Recent:
+- v87: **Clearing the list is a win, however quick** (Derek's call). A busy day where everything on
+  the list was ticked off that day (nothing carried over, nothing skipped) counts as won for the
+  streak, the week's wins and the streak reminder. `progress.list_days` returns (busy, cleared);
+  `/todos/progress` adds `cleared`; the Today strip says "Today's a win ✅ List cleared".
 - v86: **Rest days hold the streak + a streak reminder.** A day with nothing on the list (nothing
   due that day and nothing left over from before; Someday tasks don't count) neither breaks nor
-  adds to the streak (`progress.days_with_something_due`). A task is "on the list" from its due date
+  adds to the streak (`progress.list_days`). A task is "on the list" from its due date
   (or the day it was added, if later) to the day it was ticked off or skipped; ticked early = never
   due. Skipping doesn't make a rest day. `/todos/progress` adds `rest_day` and `streak_at_risk`; the
   Today strip says "Nothing due today, streak is safe". Settings → Streak reminder (on, 18:00 by

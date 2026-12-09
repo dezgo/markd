@@ -7,6 +7,8 @@ Days are the owner's local days; weeks start on Monday.
 
 A day with nothing on the list (nothing due that day and nothing left over
 from before) is a rest day: it neither breaks the streak nor adds to it.
+A day whose list was cleared (everything on it ticked off that day, none
+skipped) is a win however few minutes it took.
 """
 
 from datetime import UTC, date, datetime, timedelta
@@ -40,48 +42,60 @@ def _local_day(dt, tz):
     return dt.astimezone(tz).date()
 
 
-def days_with_something_due(user_id: int, tz, since_local: date, today: date) -> set:
-    """Local days from `since_local` to `today` when the list had something due.
+def list_days(user_id: int, tz, since_local: date, today: date):
+    """(busy, cleared): local days from `since_local` to `today` when the list
+    had something due, and the busy days whose list was cleared.
 
     A task was on the list each day from its due date (or the day it was added,
     if later) up to and including the day it was ticked off or skipped, or up
     to today if it's still open. Ticked off before its date: never due. Tasks
     with no date (Someday) never count; a deleted task is forgotten.
+
+    A day isn't cleared if anything on it was carried into the next day, is
+    still open, or was skipped that day.
     """
     since_utc = scheduling.due_fields(since_local, datetime.min.time(), tz)[0]
     rows = Todo.query.filter(
         Todo.user_id == user_id,
         (Todo.due_at != None) | (Todo.due_on != None),  # noqa: E711
         (Todo.done == False) | (Todo.done_at >= since_utc),  # noqa: E712
-    ).with_entities(Todo.due_at, Todo.due_on, Todo.created_at, Todo.done, Todo.done_at).all()
+    ).with_entities(Todo.due_at, Todo.due_on, Todo.created_at, Todo.done, Todo.done_at,
+                    Todo.skipped).all()
     days: set = set()
-    for due_at, due_on, created_at, done, done_at in rows:
+    carried: set = set()
+    for due_at, due_on, created_at, done, done_at, skipped in rows:
         start = scheduling.local_date_of(due_at, due_on, tz)
         if created_at is not None:
             start = max(start, _local_day(created_at, tz))
         start = max(start, since_local)
-        end = _local_day(done_at, tz) if done and done_at else today
-        end = min(end, today)
+        finished = done and done_at is not None
+        end = min(_local_day(done_at, tz) if finished else today, today)
         d = start
         while d <= end:
             days.add(d)
+            if d < end or not finished or skipped:
+                carried.add(d)
             d += timedelta(days=1)
-    return days
+    return days, days - carried
 
 
 def summary(user_id: int, tz, target: int, today: date | None = None) -> dict:
     today = today or scheduling.today_in(tz)
     since = today - timedelta(days=STREAK_LOOKBACK_DAYS)
     by_day = minutes_by_day(user_id, tz, since)
-    busy = days_with_something_due(user_id, tz, since, today)
+    busy, cleared = list_days(user_id, tz, since, today)
+
+    def won(day):
+        return by_day.get(day, 0) >= target or day in cleared
+
     week_start = today - timedelta(days=today.weekday())
 
     # Today still in progress doesn't break a streak; it only extends it once
     # won. A rest day before it holds the streak without adding to it.
     streak = 0
-    day = today if by_day.get(today, 0) >= target else today - timedelta(days=1)
+    day = today if won(today) else today - timedelta(days=1)
     while day >= since:
-        if by_day.get(day, 0) >= target:
+        if won(day):
             streak += 1
         elif day in busy:
             break
@@ -112,11 +126,13 @@ def summary(user_id: int, tz, target: int, today: date | None = None) -> dict:
         "today": today.isoformat(),
         "today_minutes": today_minutes,
         "target_minutes": target,
-        "won": today_minutes >= target,
+        "won": won(today),
+        "cleared": today in cleared,
         "week_minutes": sum(m for d, m in by_day.items() if d >= week_start),
-        "week_wins": sum(1 for d, m in by_day.items() if d >= week_start and m >= target),
+        "week_wins": sum(1 for i in range((today - week_start).days + 1)
+                         if won(week_start + timedelta(days=i))),
         "streak": streak,
         # Nothing on the list today: the streak is safe whatever happens.
         "rest_day": today not in busy,
-        "streak_at_risk": streak > 0 and today_minutes < target and today in busy,
+        "streak_at_risk": streak > 0 and not won(today) and today in busy,
     }

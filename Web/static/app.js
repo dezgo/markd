@@ -781,7 +781,7 @@ function renderProgress() {
   const { today_minutes: done, target_minutes: target, won, week_minutes: week, streak } = progress;
   const pct = Math.min(100, Math.round(done / target * 100));
   const head = won
-    ? `<strong>Today's a win ✅</strong> <span>${formatMinutes(done)} done</span>`
+    ? `<strong>Today's a win ✅</strong> <span>${progress.cleared && done < target ? 'List cleared' : `${formatMinutes(done)} done`}</span>`
     : `<strong>Today</strong> <span>${formatMinutes(done)} of ${formatMinutes(target)}</span>`;
   const extras = [];
   if (week) extras.push(`This week ${formatMinutes(week)}`);

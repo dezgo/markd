@@ -143,13 +143,72 @@ def test_streak_counts_back_through_won_days(flask_app, api, set_timezone):
     today = date.today()
     with flask_app.app_context():
         for days_ago, mins in [(1, 30), (2, 45), (3, 10), (4, 60)]:
+            day = today - timedelta(days=days_ago)
             db.session.add(Todo(user_id=1, title=f"d{days_ago}", done=True, minutes_spent=mins,
-                                done_at=datetime.combine(today - timedelta(days=days_ago),
-                                                         datetime.min.time()) + timedelta(hours=12)))
+                                due_on=day, created_at=datetime.combine(day, datetime.min.time()),
+                                done_at=datetime.combine(day, datetime.min.time()) + timedelta(hours=12)))
         db.session.commit()
     p = _progress(api)
     # Today not won yet: the streak still stands on yesterday and the day before.
     assert p["streak"] == 2 and p["won"] is False
+
+
+def _day_todo(today, done_days_ago=None, due_days_ago=0, mins=None, created_days_ago=None):
+    from models import Todo
+    created = today - timedelta(days=created_days_ago if created_days_ago is not None else due_days_ago)
+    t = Todo(user_id=1, title="t", due_on=today - timedelta(days=due_days_ago),
+             created_at=datetime.combine(created, datetime.min.time()))
+    if done_days_ago is not None:
+        t.done, t.minutes_spent = True, mins
+        t.done_at = datetime.combine(today - timedelta(days=done_days_ago),
+                                     datetime.min.time()) + timedelta(hours=12)
+    return t
+
+
+def _add(flask_app, *todos):
+    from database import db
+    with flask_app.app_context():
+        db.session.add_all(todos)
+        db.session.commit()
+
+
+def test_a_day_with_nothing_due_holds_the_streak(flask_app, api, set_timezone):
+    set_timezone("UTC")
+    today = date.today()
+    # Won 1 and 3 days ago; 2 days ago nothing was on the list at all.
+    _add(flask_app, _day_todo(today, done_days_ago=1, due_days_ago=1, mins=30),
+         _day_todo(today, done_days_ago=3, due_days_ago=3, mins=30))
+    p = _progress(api)
+    assert p["streak"] == 2
+
+
+def test_a_task_left_over_from_before_makes_it_a_busy_day(flask_app, api, set_timezone):
+    set_timezone("UTC")
+    today = date.today()
+    # Due 3 days ago, not done until yesterday: 2 days ago it was still waiting.
+    _add(flask_app, _day_todo(today, done_days_ago=1, due_days_ago=3, mins=30),
+         _day_todo(today, done_days_ago=3, due_days_ago=3, mins=30))
+    assert _progress(api)["streak"] == 1
+
+
+def test_a_task_done_early_doesnt_make_its_day_busy(flask_app, api, set_timezone):
+    set_timezone("UTC")
+    today = date.today()
+    # Due 2 days ago but ticked off 3 days ago (early): 2 days ago was a rest day.
+    _add(flask_app, _day_todo(today, done_days_ago=1, due_days_ago=1, mins=30),
+         _day_todo(today, done_days_ago=3, due_days_ago=2, mins=30, created_days_ago=4))
+    assert _progress(api)["streak"] == 2
+
+
+def test_streak_at_risk_only_when_something_is_on_the_list(flask_app, api, set_timezone):
+    set_timezone("UTC")
+    today = date.today()
+    _add(flask_app, _day_todo(today, done_days_ago=1, due_days_ago=1, mins=30))
+    p = _progress(api)
+    assert p["streak"] == 1 and p["rest_day"] is True and p["streak_at_risk"] is False
+    _add(flask_app, _day_todo(today, due_days_ago=0))
+    p = _progress(api)
+    assert p["rest_day"] is False and p["streak_at_risk"] is True
 
 
 def test_daily_target_setting(flask_app):

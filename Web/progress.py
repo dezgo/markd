@@ -4,9 +4,12 @@ A day is judged by the minutes of to-do effort put in, not by how many tasks
 are left. Each ticked-off task carries the minutes it earned (Todo.minutes_spent,
 from the client or the task's estimate) and when it was done (Todo.done_at, UTC).
 Days are the owner's local days; weeks start on Monday.
+
+A day with nothing on the list (nothing due that day and nothing left over
+from before) is a rest day: it neither breaks the streak nor adds to it.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import scheduling
 from models import Todo
@@ -31,16 +34,57 @@ def minutes_by_day(user_id: int, tz, since_local: date) -> dict:
     return out
 
 
+def _local_day(dt, tz):
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(tz).date()
+
+
+def days_with_something_due(user_id: int, tz, since_local: date, today: date) -> set:
+    """Local days from `since_local` to `today` when the list had something due.
+
+    A task was on the list each day from its due date (or the day it was added,
+    if later) up to and including the day it was ticked off or skipped, or up
+    to today if it's still open. Ticked off before its date: never due. Tasks
+    with no date (Someday) never count; a deleted task is forgotten.
+    """
+    since_utc = scheduling.due_fields(since_local, datetime.min.time(), tz)[0]
+    rows = Todo.query.filter(
+        Todo.user_id == user_id,
+        (Todo.due_at != None) | (Todo.due_on != None),  # noqa: E711
+        (Todo.done == False) | (Todo.done_at >= since_utc),  # noqa: E712
+    ).with_entities(Todo.due_at, Todo.due_on, Todo.created_at, Todo.done, Todo.done_at).all()
+    days: set = set()
+    for due_at, due_on, created_at, done, done_at in rows:
+        start = scheduling.local_date_of(due_at, due_on, tz)
+        if created_at is not None:
+            start = max(start, _local_day(created_at, tz))
+        start = max(start, since_local)
+        end = _local_day(done_at, tz) if done and done_at else today
+        end = min(end, today)
+        d = start
+        while d <= end:
+            days.add(d)
+            d += timedelta(days=1)
+    return days
+
+
 def summary(user_id: int, tz, target: int, today: date | None = None) -> dict:
     today = today or scheduling.today_in(tz)
-    by_day = minutes_by_day(user_id, tz, today - timedelta(days=STREAK_LOOKBACK_DAYS))
+    since = today - timedelta(days=STREAK_LOOKBACK_DAYS)
+    by_day = minutes_by_day(user_id, tz, since)
+    busy = days_with_something_due(user_id, tz, since, today)
     week_start = today - timedelta(days=today.weekday())
 
-    # Today still in progress doesn't break a streak; it only extends it once won.
+    # Today still in progress doesn't break a streak; it only extends it once
+    # won. A rest day before it holds the streak without adding to it.
     streak = 0
     day = today if by_day.get(today, 0) >= target else today - timedelta(days=1)
-    while by_day.get(day, 0) >= target:
-        streak += 1
+    while day >= since:
+        if by_day.get(day, 0) >= target:
+            streak += 1
+        elif day in busy:
+            break
         day -= timedelta(days=1)
 
     today_minutes = by_day.get(today, 0)
@@ -72,4 +116,7 @@ def summary(user_id: int, tz, target: int, today: date | None = None) -> dict:
         "week_minutes": sum(m for d, m in by_day.items() if d >= week_start),
         "week_wins": sum(1 for d, m in by_day.items() if d >= week_start and m >= target),
         "streak": streak,
+        # Nothing on the list today: the streak is safe whatever happens.
+        "rest_day": today not in busy,
+        "streak_at_risk": streak > 0 and today_minutes < target and today in busy,
     }

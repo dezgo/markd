@@ -1,4 +1,8 @@
-"""The daily overdue nag's rules, shared by both cron senders.
+"""The daily pushes' rules (overdue nag, streak reminder), shared by both cron senders.
+
+The streak reminder follows the same arrangement as the nag: it is sent by
+the same cron, holds the due-time sender back in its minute, and if both
+fall in one minute they go out as a single push.
 
 The two senders run every minute as separate processes, in no fixed order.
 When a timed task falls due in the same minute as its owner's overdue nag,
@@ -46,13 +50,48 @@ def nag_due_now(settings: UserSettings, now_utc: datetime):
     return local_now.date()
 
 
+def streak_reminder_due_now(settings: UserSettings, now_utc: datetime):
+    """The user's local date if their streak reminder is checked this minute, else None."""
+    if not settings.streak_reminder_enabled:
+        return None
+    tz = user_tz(settings)
+    if tz is None:
+        return None
+    local_now = now_utc.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
+    if local_now.strftime("%H:%M") != settings.streak_reminder_time:
+        return None
+    if settings.last_streak_reminder_date == local_now.date():
+        return None
+    return local_now.date()
+
+
+def daily_push_settings():
+    """Settings of every user with either daily push switched on."""
+    return UserSettings.query.filter(db.or_(
+        UserSettings.overdue_check_enabled == True,  # noqa: E712
+        UserSettings.streak_reminder_enabled == True,  # noqa: E712
+    )).all()
+
+
 def users_with_nag_due_now(now_utc: datetime) -> set:
-    """IDs of users whose nag has yet to fire in this minute."""
+    """IDs of users whose nag or streak reminder has yet to fire in this minute."""
     return {
         s.user_id
-        for s in UserSettings.query.filter_by(overdue_check_enabled=True).all()
+        for s in daily_push_settings()
         if nag_due_now(s, now_utc) is not None
+        or streak_reminder_due_now(s, now_utc) is not None
     }
+
+
+def timed_due_now(user_id: int, now_utc: datetime):
+    """Timed todos whose moment has come and that haven't been pushed yet."""
+    return Todo.query.filter(
+        Todo.user_id == user_id,
+        Todo.done == False,  # noqa: E712
+        Todo.notified_at == None,  # noqa: E711
+        Todo.due_at != None,  # noqa: E711
+        Todo.due_at <= now_utc,
+    ).order_by(Todo.id).all()
 
 
 def overdue_for_user(user_id: int, today_local: date, now_utc: datetime):

@@ -27,9 +27,18 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v85** (2026-12-09).
+Live at **v86** (2026-12-09).
 
 Recent:
+- v86: **Rest days hold the streak + a streak reminder.** A day with nothing on the list (nothing
+  due that day and nothing left over from before; Someday tasks don't count) neither breaks nor
+  adds to the streak (`progress.days_with_something_due`). A task is "on the list" from its due date
+  (or the day it was added, if later) to the day it was ticked off or skipped; ticked early = never
+  due. Skipping doesn't make a rest day. `/todos/progress` adds `rest_day` and `streak_at_risk`; the
+  Today strip says "Nothing due today, streak is safe". Settings → Streak reminder (on, 18:00 by
+  default): one push at that time if `streak_at_risk`, sent by `send_overdue_check.py` alongside
+  the deadline nag; same minute as the nag = one combined push, and a timed task due that minute
+  is folded in (`overdue.timed_due_now`), so still never two pushes at once.
 - v85: **Tick-off toast shows the time it'll count and lets you change it.** Bigger toast, 6 s
   countdown, "Done · <title>  [⏱ 15 min] [Undo]". Tapping the time pauses the countdown and opens
   chips (5/15/30/1 h, own number, Don't count); the pick is sent with the tick as

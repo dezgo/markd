@@ -45,6 +45,15 @@ def update_settings():
             return jsonify({"error": "overdue_check_time must be HH:MM"}), 400
         s.overdue_check_time = t
 
+    if "streak_reminder_enabled" in data:
+        s.streak_reminder_enabled = bool(data["streak_reminder_enabled"])
+
+    if "streak_reminder_time" in data:
+        t = data["streak_reminder_time"]
+        if not isinstance(t, str) or not valid_time(t):
+            return jsonify({"error": "streak_reminder_time must be HH:MM"}), 400
+        s.streak_reminder_time = t
+
     if "timezone" in data:
         tz = data["timezone"]
         if not isinstance(tz, str) or not tz:

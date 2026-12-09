@@ -105,6 +105,23 @@
   </section>
 
   <section class="settings-card">
+    <h2>Streak reminder</h2>
+    <p class="blurb">A day with nothing due keeps your streak going on its own. Otherwise, if you haven't hit your target by this time, you'll get one nudge.</p>
+    <div class="settings-row">
+      <label for="setting-streak-enabled">Enabled</label>
+      <label class="toggle">
+        <input type="checkbox" id="setting-streak-enabled" {% if settings.streak_reminder_enabled %}checked{% endif %}>
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="settings-row">
+      <label for="setting-streak-time">Time</label>
+      <input type="time" id="setting-streak-time" value="{{ settings.streak_reminder_time }}">
+    </div>
+    <p class="save-status" id="streak-status"></p>
+  </section>
+
+  <section class="settings-card">
     <h2>Daily deadline check</h2>
     <p class="blurb">If a deadline has passed, you'll get one bundled reminder at this time each day. Flexible tasks never nag — they wait in "ready when you are".</p>
 
@@ -227,6 +244,36 @@
       targetStatus.textContent = 'Save failed: ' + err.message;
       targetStatus.className = 'save-status bad';
     }
+  });
+
+  const streakEnabledEl = document.getElementById('setting-streak-enabled');
+  const streakTimeEl = document.getElementById('setting-streak-time');
+  const streakStatus = document.getElementById('streak-status');
+  streakTimeEl.disabled = !streakEnabledEl.checked;
+  async function saveStreak(body) {
+    streakStatus.textContent = 'Saving…';
+    streakStatus.className = 'save-status';
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+      streakStatus.textContent = 'Saved';
+      streakStatus.className = 'save-status ok';
+      setTimeout(() => { streakStatus.textContent = ''; }, 1600);
+    } catch (err) {
+      streakStatus.textContent = 'Save failed: ' + err.message;
+      streakStatus.className = 'save-status bad';
+    }
+  }
+  streakEnabledEl.addEventListener('change', () => {
+    streakTimeEl.disabled = !streakEnabledEl.checked;
+    saveStreak({ streak_reminder_enabled: streakEnabledEl.checked });
+  });
+  streakTimeEl.addEventListener('change', () => {
+    if (streakTimeEl.value) saveStreak({ streak_reminder_time: streakTimeEl.value });
   });
 
   enabledEl.addEventListener('change', () => {

@@ -200,6 +200,10 @@ class UserSettings(db.Model):
     theme = db.Column(db.String(16), default="indigo", nullable=False)
     # Minutes of to-do effort that make a day a win.
     daily_target_minutes = db.Column(db.Integer, default=30, nullable=False)
+    # One push at this local time when today's still short and the streak would break.
+    streak_reminder_enabled = db.Column(db.Boolean, default=True, nullable=False)
+    streak_reminder_time = db.Column(db.String(5), default="18:00", nullable=False)
+    last_streak_reminder_date = db.Column(db.Date, nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(
         db.DateTime,
@@ -215,6 +219,8 @@ class UserSettings(db.Model):
             "timezone": self.timezone,
             "theme": self.theme,
             "daily_target_minutes": self.daily_target_minutes,
+            "streak_reminder_enabled": self.streak_reminder_enabled,
+            "streak_reminder_time": self.streak_reminder_time,
         }
 
 

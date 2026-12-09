@@ -786,6 +786,7 @@ function renderProgress() {
   const extras = [];
   if (week) extras.push(`This week ${formatMinutes(week)}`);
   if (streak > 1) extras.push(`🔥 ${streak}-day streak`);
+  if (streak > 0 && progress.rest_day && !won) extras.push('Nothing due today, streak is safe');
   // Anything ticked today without minutes stays here, asking, until answered.
   const asks = (progress.needs_minutes || []).map(t => `
     <div class="progress-ask" data-id="${t.id}">

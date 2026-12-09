@@ -28,7 +28,7 @@ from scheduling import parse_hhmm
 # when the app starts and exposed via /version for the client-side staleness
 # check. deploy.sh greps this line to confirm a deploy actually took, so it
 # stays a plain literal in this file.
-APP_VERSION = "v85"
+APP_VERSION = "v86"
 
 
 
@@ -108,6 +108,9 @@ def _bootstrap_schema():
     _ensure_columns("user_settings", {
         "theme": "VARCHAR(16) NOT NULL DEFAULT 'indigo'",
         "daily_target_minutes": "INTEGER NOT NULL DEFAULT 30",
+        "streak_reminder_enabled": "BOOLEAN NOT NULL DEFAULT 1",
+        "streak_reminder_time": "VARCHAR(5) NOT NULL DEFAULT '18:00'",
+        "last_streak_reminder_date": "DATE",
     })
 
     _run_once("2026_09_due_at_due_on", _backfill_due_columns)

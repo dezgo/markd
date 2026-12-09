@@ -10,10 +10,11 @@ import secrets
 import sys
 from datetime import datetime, timedelta, timezone
 
+import requests
 import resend
 
 import antispam
-from config import APP_URL, EMAIL_FROM, RESEND_API_KEY
+from config import APP_URL, EMAIL_API_KEY, EMAIL_API_URL, EMAIL_FROM, RESEND_API_KEY
 from database import db
 from models import EmailToken, User
 
@@ -62,7 +63,16 @@ def send_email(to: str, subject: str, html: str, reply_to: str = None,
             params["reply_to"] = reply_to
         if headers:
             params["headers"] = headers
-        resend.Emails.send(params)
+        if EMAIL_API_URL and EMAIL_API_KEY:
+            resp = requests.post(
+                f"{EMAIL_API_URL}/emails",
+                headers={"Authorization": f"Bearer {EMAIL_API_KEY}"},
+                json=params,
+                timeout=15,
+            )
+            resp.raise_for_status()
+        else:
+            resend.Emails.send(params)
         antispam.record_event("mail:global")
         return True
     except Exception as e:

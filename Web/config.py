@@ -47,6 +47,11 @@ VAPID_CONTACT = os.environ.get("VAPID_CONTACT", "mailto:admin@example.com")
 # --- reputation is insulated from the root domain; see deploy/README.md.
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 EMAIL_FROM = os.environ.get("EMAIL_FROM", "Markd <markd@mail.appfoundry.cc>")
+# Sending can go through Postie (postie.appfoundry.cc, Derek's own mail service,
+# Resend-compatible) with its own key. RESEND_API_KEY stays: the follow-ups
+# feature READS replies through Resend's receiving API, which Postie doesn't do.
+EMAIL_API_URL = os.environ.get("EMAIL_API_URL", "").rstrip("/")
+EMAIL_API_KEY = os.environ.get("EMAIL_API_KEY", "")
 RESEND_WEBHOOK_SECRET = os.environ.get("RESEND_WEBHOOK_SECRET", "")
 
 # --- Email reminders: mail sent to <when>@FOLLOWUP_DOMAIN becomes a todo that

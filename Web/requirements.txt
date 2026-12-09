@@ -5,4 +5,5 @@ python-dateutil>=2.9
 gunicorn>=21.2
 pywebpush>=2.0
 resend>=2.56          # 2.56+ has Emails.Receiving (email reminders)
+requests>=2.31        # sending through Postie (EMAIL_API_URL)
 dnspython>=2.6          # MX validation on signup — stops mail to undeliverable domains

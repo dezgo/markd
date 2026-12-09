@@ -287,6 +287,11 @@ def update_for(uid: int, todo_id: int, data: dict):
         todo.minutes_spent, todo.started_at = 0, None
     elif "done" in data:
         new_done = bool(data["done"])
+        # The time picked while ticking becomes the task's "takes about", set
+        # before the next repeat is spawned so that one inherits it.
+        if (new_done and not todo.done and data.get("remember_minutes")
+                and minutes_spent):
+            todo.estimate_minutes = minutes_spent
         # Gate on the unit alone: the monthly rules carry no interval, and
         # gating on one meant ticking them off never produced a next instance.
         if new_done and not todo.done and todo.recurrence_unit:

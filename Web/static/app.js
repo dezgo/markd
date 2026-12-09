@@ -861,11 +861,13 @@ function withPendingApplied(all) {
 
 function commitToggle() {
   if (!pendingToggle) return;
-  const { todo, timeoutId, toastEl } = pendingToggle;
+  const { todo, timeoutId, toastEl, minutes } = pendingToggle;
   clearTimeout(timeoutId);
   dismissToastEl(toastEl);
   pendingToggle = null;
   const body = { done: true };
+  // A time picked in the toast counts for this one and, for a repeat, the next.
+  if (minutes !== undefined) Object.assign(body, { minutes_spent: minutes, remember_minutes: true });
   api(`/todos/${todo.id}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
@@ -897,12 +899,12 @@ function toggleDone(todo) {
   if (idx !== -1) todos[idx] = { ...todos[idx], done: true };
   render();
 
-  // Without an estimate, the Today strip asks how long it took once the tick
-  // lands, and keeps asking until answered. Asking in this toast didn't work:
-  // its countdown reads as "undo", so the question went unseen.
+  // The toast says what the tick will count and lets the time be changed
+  // before it lands; changing it pauses the countdown. A task with no time is
+  // asked about in the Today strip afterwards, as before.
   const est = todo.started_at ? timerMinutes(todo) : todo.estimate_minutes;
-  const toastEl = makeToast(est ? `Done · ${formatMinutes(est)}` : 'Task done');
-  const timeoutId = setTimeout(commitToggle, 4000);
+  const toastEl = makeDoneToast(todo, est);
+  const timeoutId = setTimeout(commitToggle, DONE_TOAST_SECONDS * 1000);
   pendingToggle = { todo, timeoutId, toastEl };
 
   toastEl.querySelector('.toast-undo').addEventListener('click', () => {
@@ -912,6 +914,60 @@ function toggleDone(todo) {
     if (i !== -1) todos[i] = { ...todos[i], done: false };
     pendingToggle = null;
     render();
+  });
+}
+
+const DONE_TOAST_SECONDS = 6;
+
+function makeDoneToast(todo, est) {
+  const toast = document.createElement('div');
+  toast.className = 'toast toast-done';
+  const timeLabel = est ? `⏱ ${formatMinutes(est)}` : '⏱ Add time';
+  toast.innerHTML = `
+    <div class="toast-row">
+      <span class="toast-msg"><strong>Done</strong> · ${escHtml(todo.title)}</span>
+      <button type="button" class="toast-time" title="Change the time this counts">${timeLabel}</button>
+      <button type="button" class="toast-undo">Undo</button>
+    </div>
+    <div class="toast-progress" style="animation-duration:${DONE_TOAST_SECONDS}s"></div>`;
+  document.body.appendChild(toast);
+  toast.querySelector('.toast-time').addEventListener('click', () => openDoneTime(toast, todo, est));
+  return toast;
+}
+
+function openDoneTime(toast, todo, est) {
+  if (!pendingToggle || pendingToggle.toastEl !== toast) return;
+  clearTimeout(pendingToggle.timeoutId);
+  toast.classList.add('is-editing');
+  const chips = [...new Set([...MINUTE_CHIPS, ...(est ? [est] : [])])].sort((a, b) => a - b);
+  const note = todo.recurrence_unit ? 'Next time it repeats, it will use this too.' : '';
+  toast.insertAdjacentHTML('beforeend', `
+    <div class="toast-edit">
+      <span class="toast-edit-title">How long did it take?</span>
+      <span class="toast-chips">${chips.map(m =>
+        `<button type="button" data-minutes="${m}" class="${m === est ? 'is-on' : ''}">${formatMinutes(m)}</button>`).join('')}
+        <span class="toast-other"><input type="number" min="1" max="600" inputmode="numeric" placeholder="min" aria-label="Minutes it took"><button type="button" data-other>Set</button></span>
+        <button type="button" data-minutes="0" class="is-skip">Don't count</button>
+      </span>
+      ${note ? `<span class="toast-edit-note">${note}</span>` : ''}
+    </div>`);
+  const input = toast.querySelector('.toast-other input');
+  const pick = minutes => {
+    if (!pendingToggle || pendingToggle.toastEl !== toast) return;
+    pendingToggle.minutes = minutes;
+    commitToggle();
+  };
+  toast.querySelectorAll('.toast-chips button').forEach(b => b.addEventListener('click', () => {
+    if ('other' in b.dataset) {
+      const m = Math.round(+input.value);
+      if (input.value === '' || !(m >= 1 && m <= 600)) { input.focus(); return; }
+      pick(m);
+    } else {
+      pick(+b.dataset.minutes);
+    }
+  }));
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); toast.querySelector('[data-other]').click(); }
   });
 }
 

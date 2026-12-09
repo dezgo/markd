@@ -264,3 +264,28 @@ def test_dont_count_teaches_nothing(api, set_timezone):
     _tick(api, t["id"])
     api.patch(f"/todos/{t['id']}", {"minutes_spent": 0})
     assert _child(api, t["id"])["estimate_minutes"] is None
+
+
+def test_time_changed_while_ticking_sticks_for_the_next_repeat(api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "fridge shelf", "estimate_minutes": 15,
+                            "recurrence_interval": 4, "recurrence_unit": "weeks"}).get_json()
+    done = _tick(api, t["id"], minutes_spent=25, remember_minutes=True)
+    assert done["minutes_spent"] == 25 and done["estimate_minutes"] == 25
+    assert _child(api, t["id"])["estimate_minutes"] == 25
+
+
+def test_time_sent_without_remember_leaves_the_estimate(api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "fridge shelf", "estimate_minutes": 15,
+                            "recurrence_interval": 4, "recurrence_unit": "weeks"}).get_json()
+    _tick(api, t["id"], minutes_spent=25)
+    assert _child(api, t["id"])["estimate_minutes"] == 15
+
+
+def test_dont_count_while_ticking_keeps_the_estimate(api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "fridge shelf", "estimate_minutes": 15,
+                            "recurrence_interval": 4, "recurrence_unit": "weeks"}).get_json()
+    assert _tick(api, t["id"], minutes_spent=0, remember_minutes=True)["minutes_spent"] == 0
+    assert _child(api, t["id"])["estimate_minutes"] == 15

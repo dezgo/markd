@@ -1164,6 +1164,60 @@ body.form-open .fab { display: none; }
 
 .toast > span, .toast-undo { position: relative; z-index: 1; }
 
+/* The tick-off toast: what it'll count, with the time tappable to change. */
+.toast-done {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: min(30rem, calc(100vw - 1.5rem));
+  padding: 0.85rem 0.85rem 0.85rem 1.1rem;
+  font-size: 0.95rem;
+  white-space: normal;
+}
+.toast-done .toast-progress { opacity: 0.55; }
+.toast-row { position: relative; z-index: 1; display: flex; align-items: center; gap: 0.6rem; }
+.toast-msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast-time {
+  flex: none;
+  background: #fff;
+  color: #1f2937;
+  border: none;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.toast-time:hover { background: #e5e7eb; }
+.toast-done.is-editing .toast-progress { display: none; }
+.toast-done.is-editing .toast-time { display: none; }
+.toast-edit { position: relative; z-index: 1; margin-top: 0.7rem; padding-top: 0.7rem; border-top: 1px solid rgba(255,255,255,0.15); }
+.toast-edit-title { display: block; margin-bottom: 0.5rem; font-weight: 600; }
+.toast-edit-note { display: block; margin-top: 0.5rem; font-size: 0.8rem; color: rgba(255,255,255,0.7); }
+.toast-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.toast-chips button {
+  background: rgba(255,255,255,0.12);
+  color: #fff;
+  border: 1px solid rgba(255,255,255,0.25);
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.toast-chips button.is-on { background: #22c55e; border-color: #22c55e; }
+.toast-chips button.is-skip { background: none; color: rgba(255,255,255,0.7); font-weight: 500; }
+.toast-other { display: inline-flex; gap: 0.25rem; align-items: center; }
+.toast-other input {
+  width: 4.2rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.3);
+  background: rgba(255,255,255,0.08);
+  color: #fff;
+  font-size: 0.85rem;
+}
+
 @keyframes toast-progress {
   from { transform: scaleX(1); }
   to   { transform: scaleX(0); }

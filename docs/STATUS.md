@@ -27,9 +27,15 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v84** (2026-12-08).
+Live at **v85** (2026-12-09).
 
 Recent:
+- v85: **Tick-off toast shows the time it'll count and lets you change it.** Bigger toast, 6 s
+  countdown, "Done · <title>  [⏱ 15 min] [Undo]". Tapping the time pauses the countdown and opens
+  chips (5/15/30/1 h, own number, Don't count); the pick is sent with the tick as
+  `minutes_spent` + `remember_minutes`, which also sets the task's estimate before the next repeat
+  is spawned, so the new time sticks. "Don't count" (0) doesn't touch the estimate. No time set ->
+  the pill reads "Add time"; leaving it still falls back to the Today strip's "how long?" ask.
 - v84: **Start timer + Skip + repeats learn their time.** In a task's edit sheet: "Start now"
   (`started_at`) and, for repeats, "Skip this one". Ticking a started task records the timer as its
   minutes (capped at 600) and the Today strip asks to confirm or correct it (`check_minutes`), since

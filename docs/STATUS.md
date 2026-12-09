@@ -104,7 +104,11 @@ Deploy runbook: `Web/deploy/README.md`.
   done recently, splitting big chores into small jobs, and suggest/estimate fields in the AI
   connector. (Completion-based scheduling and the weekly tally shipped in v82.)
 - [ ] Once answered, a done task's minutes can only be corrected through the API
-  (`PATCH minutes_spent`); done rows aren't tappable (same gap as duplicating).
+  (`PATCH minutes_spent`); done rows aren't tappable (same gap as duplicating). Before the tick
+  lands, the toast's time pill now covers it (v85).
+- [ ] The streak reminder (v86) has only run in tests: check `/var/log/markd/overdue.log` after the
+  first 18:00 Sydney when a streak is at risk, and that exactly one push arrived.
+- [ ] Pressing Escape while the tick-off toast's time picker is open undoes the tick (keyboard only).
 
 Deliberately left as-is:
 - Signup says "an account with that email already exists". That reveals which addresses have

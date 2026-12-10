@@ -389,3 +389,17 @@ def test_clearing_today_wins_today(flask_app, api, set_timezone):
     _tick(api, t["id"], minutes_spent=2)
     p = _progress(api)
     assert p["won"] is True and p["cleared"] is True and p["streak"] == 1
+
+
+def test_a_repeat_says_when_it_was_last_done(api, set_timezone):
+    set_timezone("UTC")
+    t = api.post("/todos", {"title": "wash bed linen",
+                            "recurrence_interval": 1, "recurrence_unit": "days"}).get_json()
+    assert t["last_done"] is None  # never done yet
+    done = _tick(api, t["id"])
+    child = _child(api, t["id"])
+    assert child["last_done"] == done["done_at"] + "Z"
+    # A skip doesn't count as doing it: the one after still shows the real one.
+    api.patch(f"/todos/{child['id']}", {"skip": True})
+    grandchild = _child(api, child["id"])
+    assert grandchild["last_done"] == done["done_at"] + "Z"

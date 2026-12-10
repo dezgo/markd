@@ -131,6 +131,20 @@ class Todo(db.Model):
         nullable=False,
     )
 
+    def last_done(self):
+        """When a repeat was last actually done (UTC, ISO + Z): walks back past
+        skipped ones. Before v82 done_at wasn't kept, so updated_at stands in."""
+        if self.done or not self.spawned_from_id:
+            return None
+        prev, hops = db.session.get(Todo, self.spawned_from_id), 0
+        while prev is not None and hops < 50:
+            if prev.done and not prev.skipped:
+                return (prev.done_at or prev.updated_at).isoformat() + "Z"
+            if not prev.spawned_from_id:
+                return None
+            prev, hops = db.session.get(Todo, prev.spawned_from_id), hops + 1
+        return None
+
     def to_dict(self):
         # The API keeps the due_date + due_time shape the clients already speak.
         # Only the storage changed; splitting the instant back out here means
@@ -160,6 +174,7 @@ class Todo(db.Model):
             "minutes_spent": self.minutes_spent,
             "started_at": self.started_at.isoformat() + "Z" if self.started_at else None,
             "skipped": bool(self.skipped),
+            "last_done": self.last_done(),
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
         }

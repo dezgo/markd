@@ -27,9 +27,12 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v87** (2026-12-09).
+Live at **v88** (2026-12-10).
 
 Recent:
+- v88: **Repeats say when they were last done** ("last done 4 days ago" on the row), so a chore
+  that has come round early shows it. `Todo.last_done()` walks `spawned_from_id` back past skips;
+  `updated_at` stands in for completions before v82 kept `done_at`.
 - v87: **Clearing the list is a win, however quick** (Derek's call). A busy day where everything on
   the list was ticked off that day (nothing carried over, nothing skipped) counts as won for the
   streak, the week's wins and the streak reminder. `progress.list_days` returns (busy, cleared);

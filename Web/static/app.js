@@ -92,6 +92,18 @@ function formatRecurrence(todo) {
   return `↻ every ${todo.recurrence_interval} ${unit}`;
 }
 
+// "last done 4 days ago" on a repeat, so a chore that's come round early shows it.
+function formatLastDone(iso) {
+  if (!iso) return null;
+  const then = new Date(iso);
+  const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((day(new Date()) - day(then)) / 86400000);
+  if (days <= 0) return 'last done today';
+  if (days === 1) return 'last done yesterday';
+  if (days < 14) return `last done ${days} days ago`;
+  return `last done ${then.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+}
+
 // Day-toggle helpers
 function getSelectedDays(container) {
   return [...container.querySelectorAll('.day-toggle.is-on')]
@@ -250,6 +262,8 @@ function renderTodoItem(todo) {
     : (todo.done ? '' : `<div class="todo-due is-empty">+ due</div>`);
   const recurLabel = formatRecurrence(todo);
   const recurHtml = recurLabel ? `<span class="todo-recur">${recurLabel}</span>` : '';
+  const lastDone = !todo.done && formatLastDone(todo.last_done);
+  const lastDoneHtml = lastDone ? `<span class="todo-recur">${lastDone}</span>` : '';
   const deadlineHtml = todo.deadline && !todo.done ? `<span class="todo-deadline">deadline</span>` : '';
   const minutesHtml = todo.done && todo.skipped ? `<span class="todo-skipped">skipped</span>`
     : todo.done && todo.minutes_spent ? `<span class="todo-recur">${formatMinutes(todo.minutes_spent)}</span>`
@@ -276,7 +290,7 @@ function renderTodoItem(todo) {
     <div class="todo-body" title="${todo.done ? '' : 'Tap to edit'}">
       <div class="todo-title">${linkify(todo.title)}${editHint}</div>
       ${notesHtml}
-      <div class="todo-meta">${dueHtml}${deadlineHtml}${recurHtml}${minutesHtml}</div>
+      <div class="todo-meta">${dueHtml}${deadlineHtml}${recurHtml}${lastDoneHtml}${minutesHtml}</div>
     </div>
     <button class="todo-delete" aria-label="Delete todo">✕</button>
   `;

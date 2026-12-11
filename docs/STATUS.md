@@ -112,8 +112,6 @@ Deploy runbook: `Web/deploy/README.md`.
 - [ ] The streak reminder (v86) has only run in tests: check `/var/log/markd/overdue.log` after the
   first 18:00 Sydney when a streak is at risk, and that exactly one push arrived.
 - [ ] Pressing Escape while the tick-off toast's time picker is open undoes the tick (keyboard only).
-- [ ] Bounced addresses no longer get suppressed: that came from Resend's webhooks, and since sending
-  moved to Postie nothing reports bounces. Needs bounce notices from Postie.
 
 Deliberately left as-is:
 - Signup says "an account with that email already exists". That reveals which addresses have

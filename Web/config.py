@@ -48,15 +48,16 @@ VAPID_CONTACT = os.environ.get("VAPID_CONTACT", "mailto:admin@example.com")
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 EMAIL_FROM = os.environ.get("EMAIL_FROM", "Markd <markd@mail.appfoundry.cc>")
 # Sending can go through Postie (postie.appfoundry.cc, Derek's own mail service,
-# Resend-compatible) with its own key. RESEND_API_KEY stays: the follow-ups
-# feature READS replies through Resend's receiving API, which Postie doesn't do.
+# Resend-compatible) with its own key. The follow-ups feature reads received mail
+# with the Resend SDK; since 2026-12-11 Postie receives fu.appfoundry.cc, so in
+# prod RESEND_API_URL points the SDK at Postie and RESEND_API_KEY is the Postie key.
 EMAIL_API_URL = os.environ.get("EMAIL_API_URL", "").rstrip("/")
 EMAIL_API_KEY = os.environ.get("EMAIL_API_KEY", "")
 RESEND_WEBHOOK_SECRET = os.environ.get("RESEND_WEBHOOK_SECRET", "")
 
 # --- Email reminders: mail sent to <when>@FOLLOWUP_DOMAIN becomes a todo that
-# --- is emailed back at that time. Resend receives it and calls the same
-# --- webhook as bounces. See followups.py.
+# --- is emailed back at that time. Postie (or Resend) receives it and calls the
+# --- same webhook as bounces. See followups.py.
 FOLLOWUP_DOMAIN = os.environ.get("FOLLOWUP_DOMAIN", "fu.appfoundry.cc").strip().lower()
 
 # --- One-time bootstrap of the first account, when converting a fresh install

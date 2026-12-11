@@ -2,7 +2,7 @@
 
 **URL:** https://markd.appfoundry.cc
 **Repo:** github.com/dezgo/markd
-**Stack:** Flask 3, SQLAlchemy, SQLite, vanilla JS PWA (no build step), Gunicorn, Resend, Web Push
+**Stack:** Flask 3, SQLAlchemy, SQLite, vanilla JS PWA (no build step), Gunicorn, Postie (Derek's own mail service: sending since 2026-12-09, reminder mail received since 2026-12-11), Web Push
 **Hosting:** do-personal (DigitalOcean), Nginx → unix socket; push to `main` auto-deploys
 
 ## What It Does
@@ -112,6 +112,10 @@ Deploy runbook: `Web/deploy/README.md`.
 - [ ] The streak reminder (v86) has only run in tests: check `/var/log/markd/overdue.log` after the
   first 18:00 Sydney when a streak is at risk, and that exactly one push arrived.
 - [ ] Pressing Escape while the tick-off toast's time picker is open undoes the tick (keyboard only).
+- [ ] Email reminders now arrive through Postie (2026-12-11): a real forwarded email to
+  `3days@fu.appfoundry.cc` hasn't been tried yet (the test from a non-user was handled correctly).
+- [ ] Bounced addresses no longer get suppressed: that came from Resend's webhooks, and since sending
+  moved to Postie nothing reports bounces. Needs bounce notices from Postie.
 
 Deliberately left as-is:
 - Signup says "an account with that email already exists". That reveals which addresses have

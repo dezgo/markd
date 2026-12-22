@@ -9,6 +9,7 @@ going around it.
 import secrets
 import sys
 from datetime import datetime, timedelta, timezone
+from html import escape
 
 import requests
 import resend
@@ -168,6 +169,22 @@ def send_verification_email(user: User):
         expiry_note=f"This link expires in {_hours(VERIFY_TOKEN_HOURS)}.",
     )
     return send_email(user.email, "Verify your Markd email", html)
+
+
+def send_address_email(address, owner: User):
+    """Confirm another address for an account (routes/addresses.py)."""
+    url = f"{APP_URL}/addresses/confirm/{address.token}"
+    html = _email_layout(
+        preview="Confirm this address to use it with Markd.",
+        heading="Add this address to Markd?",
+        intro=(f"The Markd account {escape(owner.email)} wants to use this address for email "
+               "reminders. Once confirmed, reminders you send from here go on that account's list."),
+        button_label="Yes, add this address",
+        button_url=url,
+        expiry_note=f"This link expires in {_hours(VERIFY_TOKEN_HOURS)}.",
+        extra_note="If that isn't your account, ignore this email and nothing will happen.",
+    )
+    return send_email(address.email, "Confirm this address for Markd", html)
 
 
 def send_reset_email(user: User):

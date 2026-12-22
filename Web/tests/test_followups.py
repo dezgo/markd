@@ -167,9 +167,10 @@ def test_same_email_twice_is_one_reminder(inbox, flask_app):
     assert len(_todos(flask_app)) == 1
 
 
-def test_stranger_is_ignored_without_reply(inbox, flask_app):
+def test_stranger_sets_nothing(inbox, flask_app):
+    """What they're told, and who isn't told: test_work_home.py."""
     assert inbox.receive("e1", "3days@fu.appfoundry.cc", sender="who@else.com") == "unknown-sender"
-    assert _todos(flask_app) == [] and inbox.sent == []
+    assert _todos(flask_app) == []
 
 
 def test_spoofed_sender_is_ignored(inbox, flask_app):

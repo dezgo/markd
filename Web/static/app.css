@@ -1369,3 +1369,37 @@ body.form-open .fab { display: none; }
   width: 4rem; padding: 0.3rem 0.4rem; font: inherit; font-size: 0.85rem;
   border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text);
 }
+
+/* ---- Home / Work ---- */
+
+.space-switch {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 0.5rem;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.space-switch[hidden] { display: none; }
+.space-btn {
+  flex: 1;
+  padding: 0.4rem;
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.space-btn.is-on { background: rgba(var(--accent-rgb), 0.14); color: var(--accent-dark); font-weight: 600; }
+.todo-space {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent-dark);
+  background: rgba(var(--accent-rgb), 0.12);
+  border-radius: 4px;
+  padding: 0 0.35rem;
+}

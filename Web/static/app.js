@@ -40,6 +40,43 @@ const fab = document.getElementById('fab');
 const newSuggestCategory = document.getElementById('new-suggest-category');
 const newEstimate = document.getElementById('new-estimate');
 const newDeadline = document.getElementById('new-deadline');
+const newSpace = document.getElementById('new-space');
+
+// Home / Work. Nobody sees it until they have a confirmed work address or a
+// work task, so an account with one side to its life stays as simple as it was.
+const SPACE_KEY = 'markd_space';
+const SPACE_LABELS = { home: 'Home', work: 'Work' };
+const spaceSwitch = document.getElementById('space-switch');
+const hasWorkAddress = 'hasWork' in document.body.dataset;
+let space = localStorage.getItem(SPACE_KEY) || 'all';
+if (!['all', 'home', 'work'].includes(space)) space = 'all';
+let showWaiting = false;
+
+const spacesOn = () => hasWorkAddress || todos.some(t => t.space === 'work');
+// The switch may be hidden again (work address removed): then show everything.
+const activeSpace = () => (spacesOn() ? space : 'all');
+
+function setSpace(value) {
+  space = value;
+  localStorage.setItem(SPACE_KEY, value);
+  render();
+}
+function renderSpaceSwitch() {
+  spaceSwitch.hidden = !spacesOn();
+  spaceSwitch.querySelectorAll('.space-btn').forEach(b => {
+    const on = b.dataset.space === activeSpace();
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+}
+spaceSwitch.querySelectorAll('.space-btn').forEach(b =>
+  b.addEventListener('click', () => setSpace(b.dataset.space)));
+
+// An email follow-up is out of sight until it comes back: that's its point.
+// Once its time has passed it shows, so a failed send can't hide it for good.
+function isWaiting(t) {
+  return t.followup && !t.done && dueDateTime(t) > new Date();
+}
 
 // A suggested task needs an estimate to know whether it fits the time.
 function syncSuggestControls() {
@@ -212,12 +249,13 @@ function isSomeday(t) {
 }
 
 function filtered() {
-  if (filter === 'done') return todos.filter(t => t.done);
+  const inSpace = activeSpace() === 'all' ? todos : todos.filter(t => t.space === activeSpace());
+  if (filter === 'done') return inSpace.filter(t => t.done);
   if (filter === 'someday') {
-    return todos.filter(t => !t.done && isSomeday(t))
+    return inSpace.filter(t => !t.done && isSomeday(t))
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   }
-  return todos.filter(t => !t.done && !isSomeday(t)).sort(compareByDue);
+  return inSpace.filter(t => !t.done && !isSomeday(t)).sort(compareByDue);
 }
 
 function formatDue(isoDate, timeStr) {
@@ -265,6 +303,7 @@ function renderTodoItem(todo) {
   const lastDone = !todo.done && formatLastDone(todo.last_done);
   const lastDoneHtml = lastDone ? `<span class="todo-recur">${lastDone}</span>` : '';
   const deadlineHtml = todo.deadline && !todo.done ? `<span class="todo-deadline">deadline</span>` : '';
+  const spaceHtml = todo.space === 'work' && activeSpace() === 'all' ? '<span class="todo-space">Work</span>' : '';
   const minutesHtml = todo.done && todo.skipped ? `<span class="todo-skipped">skipped</span>`
     : todo.done && todo.minutes_spent ? `<span class="todo-recur">${formatMinutes(todo.minutes_spent)}</span>`
     : !todo.done && todo.started_at ? `<span class="todo-timer">⏱ ${formatMinutes(timerMinutes(todo))}</span>` : '';
@@ -290,7 +329,7 @@ function renderTodoItem(todo) {
     <div class="todo-body" title="${todo.done ? '' : 'Tap to edit'}">
       <div class="todo-title">${linkify(todo.title)}${editHint}</div>
       ${notesHtml}
-      <div class="todo-meta">${dueHtml}${deadlineHtml}${recurHtml}${lastDoneHtml}${minutesHtml}</div>
+      <div class="todo-meta">${dueHtml}${spaceHtml}${deadlineHtml}${recurHtml}${lastDoneHtml}${minutesHtml}</div>
     </div>
     <button class="todo-delete" aria-label="Delete todo">✕</button>
   `;
@@ -343,7 +382,8 @@ function groupForTodo(t) {
 }
 
 function render() {
-  const visible = filtered();
+  renderSpaceSwitch();
+  let visible = filtered();
   list.innerHTML = '';
 
   if (filter !== 'active') {
@@ -359,6 +399,9 @@ function render() {
     visible.forEach(t => list.appendChild(renderTodoItem(t)));
     return;
   }
+
+  const waiting = visible.filter(isWaiting);
+  visible = visible.filter(t => !isWaiting(t));
 
   // Group active by due-date bucket
   const groups = Object.fromEntries(GROUP_ORDER.map(g => [g, []]));
@@ -400,7 +443,7 @@ function render() {
     emptyMsg.innerHTML = `
       <span class="empty-emoji" aria-hidden="true">🎉</span>
       <span class="empty-title">All caught up!</span>
-      <span class="empty-sub">Nothing on your plate today.</span>
+      <span class="empty-sub">Nothing on your ${activeSpace() === 'all' ? '' : activeSpace() + ' '}plate today.</span>
     `;
     emptyMsg.hidden = false;
   } else {
@@ -427,6 +470,19 @@ function render() {
       render();
     });
     list.appendChild(toggle);
+  }
+
+  if (waiting.length > 0) {
+    const n = `${waiting.length} email follow-up${waiting.length === 1 ? '' : 's'}`;
+    const toggle = document.createElement('li');
+    toggle.className = 'todo-upcoming-toggle';
+    toggle.innerHTML = `<button type="button" aria-expanded="${showWaiting}">${showWaiting ? `Hide ${n}` : `Show ${n} waiting →`}</button>`;
+    toggle.querySelector('button').addEventListener('click', () => {
+      showWaiting = !showWaiting;
+      render();
+    });
+    list.appendChild(toggle);
+    if (showWaiting) waiting.forEach(t => list.appendChild(renderTodoItem(t)));
   }
 }
 
@@ -482,6 +538,7 @@ function resetFormFields() {
   newSuggestCategory.value = '';
   newEstimate.value = '';
   newDeadline.checked = false;
+  newSpace.value = activeSpace() === 'work' ? 'work' : 'home';
   setFormMode('someday');
 }
 
@@ -529,6 +586,7 @@ function populateFormFromTodo(todo) {
     newEstimate.value = String(todo.estimate_minutes);
   }
   newDeadline.checked = !!todo.deadline;
+  newSpace.value = todo.space || 'home';
 
   setFormMode(isSomeday(todo) ? 'someday' : 'schedule');
 }
@@ -555,6 +613,7 @@ function openForm({ todo = null, clone = false } = {}) {
     formStartBtn.hidden = true;
     formSkipBtn.hidden = true;
   }
+  document.getElementById('new-space-wrap').hidden = !spacesOn();
   formSheet.hidden = false;
   formSheet.setAttribute('aria-hidden', 'false');
   document.body.classList.add('form-open');
@@ -1113,6 +1172,7 @@ function buildPayload({ forUpdate }) {
 
   // A deadline needs a date to be a deadline; someday tasks never are.
   payload.deadline = formMode === 'schedule' && newDeadline.checked;
+  payload.space = newSpace.value;
 
   return payload;
 }
@@ -1166,6 +1226,8 @@ addForm.addEventListener('submit', async e => {
       body: JSON.stringify(payload),
     });
     todos.unshift(created);
+    // Saved to the other side: go there, so it doesn't look like it vanished.
+    if (activeSpace() !== 'all' && created.space !== activeSpace()) setSpace(created.space);
 
     const targetFilter = isSomeday(created) ? 'someday' : 'active';
     if (filter !== targetFilter) {

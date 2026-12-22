@@ -12,6 +12,35 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
+#: The two halves of someone's life a todo can belong to. Home is the default,
+#: so an account that never adds a work address never has to think about it.
+SPACES = ("home", "work")
+
+
+class UserAddress(db.Model):
+    """Another address of the same person's, e.g. their work one.
+
+    Follow-ups (followups.py) are accepted from it once it is verified, land in
+    its space, and are emailed back to it. The account's own address is
+    User.email and always means Home. It is not a way to sign in.
+    """
+    __tablename__ = "user_addresses"
+    __table_args__ = (db.UniqueConstraint("user_id", "email"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    email = db.Column(db.String(255), nullable=False, index=True)
+    space = db.Column(db.String(8), default="work", nullable=False)
+    verified = db.Column(db.Boolean, default=False, nullable=False)
+    token = db.Column(db.String(64), unique=True, nullable=True)
+    token_expires_at = db.Column(db.DateTime, nullable=True)  # naive UTC
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    def to_dict(self):
+        return {"id": self.id, "email": self.email, "space": self.space,
+                "verified": bool(self.verified)}
+
+
 class EmailToken(db.Model):
     __tablename__ = "email_tokens"
 
@@ -104,6 +133,11 @@ class Todo(db.Model):
     # email_followup is cleared once it has been sent, so it goes out only once.
     email_keep = db.Column(db.Boolean, default=False, nullable=False)
     email_message_id = db.Column(db.String(998), nullable=True)
+    # Which of the owner's addresses it came from, so it goes back there.
+    # Null means the account's own address.
+    email_followup_to = db.Column(db.String(255), nullable=True)
+    # "home" or "work" (SPACES). The app's switch filters on it.
+    space = db.Column(db.String(8), default="home", nullable=False)
     # "What can I do now?" (suggest.py). A todo is offered there only when both
     # are set; null means it hasn't been opted in.
     suggest_category = db.Column(db.String(20), nullable=True)
@@ -170,6 +204,9 @@ class Todo(db.Model):
             "suggest_category": self.suggest_category,
             "estimate_minutes": self.estimate_minutes,
             "deadline": bool(self.deadline),
+            "space": self.space or "home",
+            # Waiting to be emailed back. The app keeps it out of the list until then.
+            "followup": bool(self.email_followup) and not self.done,
             "done_at": self.done_at.isoformat() if self.done_at else None,
             "minutes_spent": self.minutes_spent,
             "started_at": self.started_at.isoformat() + "Z" if self.started_at else None,

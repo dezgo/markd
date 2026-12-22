@@ -17,7 +17,7 @@ from typing import Any
 import progress
 import scheduling
 from database import db
-from models import Todo, UserSettings
+from models import SPACES, Todo, UserSettings
 from routes.todos import _BadRequest, _user_tz, create_for, update_for
 
 WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]  # JS numbering, as stored
@@ -62,6 +62,8 @@ _FIELDS = {
                  "description": "True only for a real cut-off (a bill, a renewal). Default false: the date "
                                 "is a suggestion, a missed one is 'ready' rather than overdue, and a repeat "
                                 "counts from the day it was done. Only deadlines go overdue and nag."},
+    "space": {"type": "string", "enum": list(SPACES),
+              "description": "Whether it belongs to the person's home or work life. Default home."},
 }
 
 _READ = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
@@ -81,6 +83,8 @@ TOOLS: list[dict[str, Any]] = [
                 "due_by": {"type": "string", "format": "date",
                            "description": "Only todos due on or before this local date (includes overdue)."},
                 "include_done": {"type": "boolean"},
+                "space": {"type": "string", "enum": list(SPACES),
+                          "description": "Only home or only work todos. Omit for both."},
             },
             "additionalProperties": False,
         },
@@ -171,6 +175,9 @@ def _todo_dict(t: Todo, tz) -> dict:
         "ready": (not t.done) and not t.deadline and scheduling.is_overdue(t.due_at, t.due_on, tz),
         "repeat": _repeat_text(t),
         "skipped": bool(t.skipped),
+        "space": t.space or "home",
+        # Emailed back to the person at its due time; hidden in the app until then.
+        "waiting_followup": bool(t.email_followup) and not t.done,
         "notes": t.notes or "",
     }
 
@@ -241,6 +248,8 @@ def list_todos(uid: int, args: dict) -> dict:
     q = Todo.query.filter_by(user_id=uid)
     if not args.get("include_done"):
         q = q.filter(Todo.done.is_(False))
+    if args.get("space"):
+        q = q.filter(Todo.space == args["space"])
     todos = q.all()
 
     needle = str(args.get("search") or "").strip().lower()
@@ -265,7 +274,8 @@ def add_todo(uid: int, args: dict) -> dict:
             return {"created": False, "message": "An identical todo was just added, so nothing new was saved.",
                     **_todo_dict(t, tz)}
 
-    data = {"title": title, "notes": args.get("notes"), "deadline": bool(args.get("deadline"))}
+    data = {"title": title, "notes": args.get("notes"), "deadline": bool(args.get("deadline")),
+            "space": args.get("space")}
     data.update(_wire_due(_parse_date(args.get("due_date")), _parse_time(args.get("due_time")), tz))
     if args.get("repeat") is not None:
         data.update(_wire_repeat(args["repeat"]))
@@ -299,7 +309,7 @@ def update_todo(uid: int, args: dict) -> dict:
         raise ToolError("No todo with that id.")
 
     data: dict = {}
-    for key in ("title", "notes", "deadline"):
+    for key in ("title", "notes", "deadline", "space"):
         if key in args:
             data[key] = args[key]
     if "due_date" in args or "due_time" in args:

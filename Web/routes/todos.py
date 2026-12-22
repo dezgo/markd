@@ -15,7 +15,7 @@ import scheduling
 import suggest
 from accounts import current_user_id, require_api_key
 from database import db
-from models import Todo, UserSettings
+from models import SPACES, Todo, UserSettings
 from recurrence import needs_seed_date, seed_due_date, next_due_date, \
     parse_recurrence, valid_time
 
@@ -47,6 +47,13 @@ def _read_suggest(data, current_category=None, current_minutes=None):
     if category and minutes is None:
         raise _BadRequest("estimate_minutes is required when suggest_category is set")
     return fields
+
+
+def _read_space(data) -> str:
+    space = data.get("space") or "home"
+    if space not in SPACES:
+        raise _BadRequest(f"space must be one of: {', '.join(SPACES)}")
+    return space
 
 
 #: The most minutes one ticked-off task can add to the day's tally.
@@ -193,6 +200,7 @@ def create_for(uid: int, data: dict) -> Todo:
         notes=data.get("notes") or None,
         recurrence_interval=interval, recurrence_unit=unit, recurrence_days=days_csv,
         deadline=bool(data.get("deadline")),
+        space=_read_space(data),
         **suggest_fields,
     )
     db.session.add(todo)
@@ -248,6 +256,7 @@ def _spawn_next(todo, tz):
         recurrence_unit=todo.recurrence_unit,
         recurrence_days=todo.recurrence_days,
         deadline=todo.deadline,
+        space=todo.space,
         # The next instance of an opted-in chore stays opted in.
         suggest_category=todo.suggest_category,
         estimate_minutes=todo.estimate_minutes,
@@ -268,6 +277,7 @@ def update_for(uid: int, todo_id: int, data: dict):
     # Validated before anything changes, so a bad value leaves the todo as it was.
     suggest_fields = _read_suggest(data, todo.suggest_category, todo.estimate_minutes)
     minutes_spent = _read_minutes_spent(data) if "minutes_spent" in data else None
+    space = _read_space(data) if "space" in data else todo.space
 
     if "title" in data:
         title = (data["title"] or "").strip()
@@ -336,6 +346,8 @@ def update_for(uid: int, todo_id: int, data: dict):
 
     if "deadline" in data:
         todo.deadline = bool(data["deadline"])
+
+    todo.space = space
 
     if "recurrence_interval" in data or "recurrence_unit" in data or "recurrence_days" in data:
         interval, unit, days_csv, err = parse_recurrence(data)

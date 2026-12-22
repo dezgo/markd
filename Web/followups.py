@@ -4,9 +4,13 @@ becomes a Markd todo that is emailed back at that time, then ticks itself off.
 Flow:
   1. Resend receives the mail and posts `email.received` to /webhooks/resend.
      The webhook carries no body, so handle_received() fetches the email.
-  2. The sender must be a verified Markd user and the mail must pass DKIM or
-     DMARC, so nobody else can put things on someone's list. Mail from anyone
-     else is dropped without a reply: answering unknown senders is backscatter.
+  2. The sender must be a verified Markd user, writing from the account's own
+     address or another they've confirmed (UserAddress), and the mail must pass
+     DKIM or DMARC, so nobody else can put things on someone's list. An unknown
+     sender who passes gets one short "not set up" reply a day, because the
+     usual cause is a real user on their other address. Mail that fails the
+     check gets no reply: its From is probably forged, so that's backscatter.
+     A work address's mail is kept as subject + link only (_create).
   3. The address says when (followup_time.py). "keep" in it (3days-keep@)
      leaves the todo open after it is emailed back instead of ticking it. snooze-<id>@ is the Reply-To of
      a reminder email, and the first line of the reply says when to bring it
@@ -18,21 +22,28 @@ Flow:
 import html
 import re
 import sys
+import urllib.parse
 from datetime import datetime, timedelta
 from html.parser import HTMLParser
 
+import requests
 import resend
 
 import antispam
 import followup_time
 import mail
 import scheduling
-from config import FOLLOWUP_DOMAIN, RESEND_API_KEY
+from config import APP_URL, FOLLOWUP_DOMAIN, RESEND_API_KEY
 from database import db
-from models import InboundEmail, Todo, User, UserSettings
+from models import InboundEmail, Todo, User, UserAddress, UserSettings
 
 MAX_NOTES = 20000
 LIMIT_INBOUND_PER_USER_DAY = (100, timedelta(days=1))
+# "Not set up" replies: one a day to an address, and few in all, so a burst of
+# spam can't turn Markd into a sender of junk.
+LIMIT_REJECT_ADDRESS_DAY = (1, timedelta(days=1))
+LIMIT_REJECT_ALL_DAY = (20, timedelta(days=1))
+_ROBOT_RE = re.compile(r"^(mailer-daemon|postmaster|bounces?|no-?reply|do-?not-?reply|notifications?)([-+.=]|@)", re.I)
 _SNOOZE_RE = re.compile(r"^snooze-(\d+)$")
 # "keep" anywhere in the address as its own word: 3days-keep@, keep-fri3pm@, 2h.keep@
 _KEEP_RE = re.compile(r"(^|[-_.+])keep(?=[-_.+]|$)")
@@ -104,12 +115,72 @@ def _authenticated(email: dict) -> bool:
     return auth.get("dkim") == "pass" or auth.get("dmarc") == "pass"
 
 
-def _sender(email: dict):
+def _from_address(email: dict):
     m = re.search(r"[^<\s]+@[^>\s]+", email.get("from") or "")
-    if not m:
-        return None
-    user = User.query.filter_by(email=m[0].lower()).first()
-    return user if user and user.email_verified else None
+    return m[0].lower() if m else None
+
+
+def _sender(address):
+    """(user, space) for a verified address, else (None, None).
+
+    Someone's own account wins over another account's extra address.
+    """
+    if not address:
+        return None, None
+    user = User.query.filter_by(email=address, email_verified=True).first()
+    if user:
+        return user, "home"
+    extra = UserAddress.query.filter_by(email=address, verified=True).order_by(
+        UserAddress.id).first()
+    return (db.session.get(User, extra.user_id), extra.space) if extra else (None, None)
+
+
+def _return_address(todo, user) -> str:
+    """Where a reminder goes back to: the address it came from, as long as
+    that is still one of the owner's."""
+    to = todo.email_followup_to
+    if to and UserAddress.query.filter_by(user_id=user.id, email=to, verified=True).first():
+        return to
+    return user.email
+
+
+def _reject_unknown(address, email) -> None:
+    """Tell a genuine but unknown sender why nothing was set."""
+    headers = {k.lower(): str(v) for k, v in _headers(email).items()}
+    robot = (_ROBOT_RE.match(address)
+             or headers.get("auto-submitted", "no").lower() != "no"
+             or headers.get("precedence", "").lower() in ("bulk", "list", "junk")
+             or "list-id" in headers or "list-unsubscribe" in headers)
+    if (robot or not _authenticated(email)
+            or antispam.rate_exceeded(f"reject:{address}"[:160], LIMIT_REJECT_ADDRESS_DAY)
+            or antispam.rate_exceeded("reject:all", LIMIT_REJECT_ALL_DAY)):
+        return
+    antispam.record_event(f"reject:{address}"[:160])
+    antispam.record_event("reject:all")
+    _send(address, "Re: " + (email.get("subject") or "your reminder"), _layout(
+        f"<b>No reminder was set.</b> {html.escape(address)} isn't set up with a Markd account."
+        f"<br><br>If you use Markd with a different address, add this one under "
+        f'<a href="{APP_URL}/settings">Settings → Email addresses</a>, then send it again.'
+    ), in_reply_to=email.get("message_id"))
+
+
+def _headers(email: dict) -> dict:
+    h = email.get("headers") or {}
+    if isinstance(h, list):  # [{"name":…, "value":…}]
+        return {i.get("name", ""): i.get("value", "") for i in h}
+    return h
+
+
+def _forget(email_id) -> None:
+    """Have Postie drop its copy now rather than in 30 days. Best effort: real
+    Resend has no such call, and the reminder is already saved."""
+    try:
+        r = requests.delete(f"{resend.api_url}/emails/receiving/{email_id}",
+                            headers={"Authorization": f"Bearer {RESEND_API_KEY}"}, timeout=10)
+        if not r.ok:
+            _log(f"{email_id}: mail service kept its copy ({r.status_code})")
+    except requests.RequestException as e:
+        _log(f"{email_id}: mail service kept its copy ({e})")
 
 
 def _user_now(user_id):
@@ -160,11 +231,22 @@ def _process(email_id, data) -> str:
         _log(f"fetch failed for {email_id}: {e}")
         return "fetch-failed"
 
-    user = _sender(email)
+    address = _from_address(email)
+    user, space = _sender(address)
     if user is None:
+        if address:
+            _reject_unknown(address, email)
         return "unknown-sender"
     if not _authenticated(email):
         return "not-authenticated"
+    try:
+        return _accept(user, address, space, email, data)
+    finally:
+        if space == "work":
+            _forget(email_id)
+
+
+def _accept(user, address, space, email, data) -> str:
     if antispam.rate_exceeded(f"inbound:user:{user.id}", LIMIT_INBOUND_PER_USER_DAY):
         return "rate-limited"
     antispam.record_event(f"inbound:user:{user.id}")
@@ -177,21 +259,38 @@ def _process(email_id, data) -> str:
 
     snooze = _SNOOZE_RE.match(local)
     if snooze:
-        return _snooze(user, int(snooze[1]), email, now)
+        return _snooze(user, address, int(snooze[1]), email, now)
 
     keep = bool(_KEEP_RE.search(local))
     when = followup_time.parse_when(_KEEP_RE.sub(r"\1", local).strip("-_.+"), now)
     if when is None:
-        _reply_cant_read(user, email, f"{local}@{FOLLOWUP_DOMAIN}")
+        _reply_cant_read(address, email, f"{local}@{FOLLOWUP_DOMAIN}")
         return "unparsed"
-    _create(user, email, local, when, keep)
+    _create(user, email, local, when, keep, address, space)
     return "created"
 
 
-def _create(user, email, local, when, keep=False):
+def _find_link(address, message_id):
+    """A link that opens the original in Gmail, for mail that Gmail sent."""
+    mid = (message_id or "").strip().strip("<>")
+    if not mid.endswith("@mail.gmail.com"):
+        return None
+    return (f"https://mail.google.com/mail/?authuser={urllib.parse.quote(address)}"
+            f"#search/rfc822msgid%3A{urllib.parse.quote(mid, safe='')}")
+
+
+def _create(user, email, local, when, keep, address, space):
     subject = (email.get("subject") or "").strip()
     title = _FWD_RE.sub("", subject).strip() or "(no subject)"
     lines = [f"Email reminder ({local}@{FOLLOWUP_DOMAIN})"]
+    if space == "work":
+        # Work mail can hold customers' details, so none of it is copied here:
+        # not the body, not who it was to. The reminder threads with the
+        # original in their inbox, which is where the rest belongs.
+        link = _find_link(address, email.get("message_id"))
+        if link:
+            lines.append(f"Open the email: {link}")
+        email = {**email, "to": [], "text": "", "html": ""}
     others = [a for a in (email.get("to") or []) if FOLLOWUP_DOMAIN not in (a or "").lower()]
     if others:
         lines.append("To: " + ", ".join(others))
@@ -206,22 +305,24 @@ def _create(user, email, local, when, keep=False):
         user_id=user.id, title=title[:500], notes=notes, due_at=due_at,
         email_followup=True,
         email_keep=keep,
+        email_followup_to=address if address != user.email else None,
+        space=space,
         email_message_id=(email.get("message_id") or "")[:998] or None,
     ))
     db.session.commit()
 
 
-def _snooze(user, todo_id, email, now) -> str:
+def _snooze(user, address, todo_id, email, now) -> str:
     todo = db.session.get(Todo, todo_id)
     if todo is None or todo.user_id != user.id:
-        _send(user.email, "Re: " + (email.get("subject") or "your reminder"),
+        _send(address, "Re: " + (email.get("subject") or "your reminder"),
               _layout("That reminder no longer exists in Markd, so there was nothing to snooze."),
               in_reply_to=email.get("message_id"))
         return "snooze-missing"
     line = _first_line(_body_text(email))
     when = followup_time.parse_when(line, now)
     if when is None:
-        _reply_cant_read(user, email, line or "(empty reply)")
+        _reply_cant_read(address, email, line or "(empty reply)")
         return "snooze-unparsed"
     todo.due_at, todo.due_on = scheduling.due_fields(
         when.date(), when.time().replace(second=0, microsecond=0), when.tzinfo)
@@ -232,8 +333,8 @@ def _snooze(user, todo_id, email, now) -> str:
     return "snoozed"
 
 
-def _reply_cant_read(user, email, what):
-    _send(user.email, "Re: " + (email.get("subject") or "your reminder"), _layout(
+def _reply_cant_read(address, email, what):
+    _send(address, "Re: " + (email.get("subject") or "your reminder"), _layout(
         f"Markd couldn't work out what time <b>{html.escape(what)}</b> means, so no "
         f"reminder was set.<br><br>Try one of: {html.escape(followup_time.EXAMPLES)} "
         f"— for example <b>3days@{FOLLOWUP_DOMAIN}</b>."
@@ -253,9 +354,10 @@ def _layout(inner_html: str) -> str:
 
 
 def _send(to, subject, html_body, reply_to=None, in_reply_to=None):
-    headers = None
+    # Auto-Submitted stops out-of-office replies and loops with other robots.
+    headers = {"Auto-Submitted": "auto-generated"}
     if in_reply_to:
-        headers = {"In-Reply-To": in_reply_to, "References": in_reply_to}
+        headers.update({"In-Reply-To": in_reply_to, "References": in_reply_to})
     return mail.send_email(to, subject, html_body, reply_to=reply_to, headers=headers)
 
 
@@ -287,7 +389,7 @@ def send_due(now_utc, log=_log):
         subject = todo.title
         if todo.email_message_id:
             subject = "Re: " + todo.title
-        ok = _send(user.email, subject, reminder_email(todo),
+        ok = _send(_return_address(todo, user), subject, reminder_email(todo),
                    reply_to=f"snooze-{todo.id}@{FOLLOWUP_DOMAIN}",
                    in_reply_to=todo.email_message_id)
         if ok:

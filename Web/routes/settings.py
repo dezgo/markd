@@ -5,8 +5,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from flask import Blueprint, current_app, jsonify, render_template, request, url_for
 
 import oauth
-from accounts import current_user_id, get_or_create_settings, require_session
-from config import THEMES
+from accounts import current_user, current_user_id, get_or_create_settings, require_session
+from config import FOLLOWUP_DOMAIN, THEMES
 from database import db
 from recurrence import valid_time
 
@@ -18,6 +18,7 @@ bp = Blueprint("settings", __name__)
 def settings_page():
     s = get_or_create_settings(current_user_id())
     return render_template("settings.html", settings=s,
+                           account_email=current_user().email, followup_domain=FOLLOWUP_DOMAIN,
                            version=current_app.config["APP_VERSION"],
                            mcp_url=url_for("mcp.mcp", _external=True),
                            assistants=oauth.connected_assistants(current_user_id()))

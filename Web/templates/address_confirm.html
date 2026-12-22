@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Markd — Add this address</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <meta name="robots" content="noindex">
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <h1 class="logo">Markd</h1>
+    <h2 class="auth-heading">Add this address?</h2>
+    <p class="auth-body">
+      Email reminders sent from <strong>{{ email }}</strong> will go on the Markd account <strong>{{ owner }}</strong>.
+    </p>
+    <form method="post" action="{{ url_for('addresses.confirm_address', token=token) }}">
+      <button type="submit">Yes, add it</button>
+    </form>
+  </div>
+</body>
+</html>

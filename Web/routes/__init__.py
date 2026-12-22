@@ -4,7 +4,7 @@ One import site for every route module, so app.py does not have to know what
 they are called or what order they load in.
 """
 
-from routes import admin, auth, diagnostics, mcp, oauth, pages, push, settings, todos, webhooks
+from routes import addresses, admin, auth, diagnostics, mcp, oauth, pages, push, settings, todos, webhooks
 
 BLUEPRINTS = (
     pages.bp,
@@ -17,6 +17,7 @@ BLUEPRINTS = (
     admin.bp,
     oauth.bp,
     mcp.bp,
+    addresses.bp,
 )
 
 

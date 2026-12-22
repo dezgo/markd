@@ -27,9 +27,20 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v88** (2026-12-10).
+Live at **v89** (2026-12-23).
 
 Recent:
+- v89: **Home and Work.** Settings → Email addresses adds up to 5 more addresses (`UserAddress`,
+  `routes/addresses.py`), each confirmed by a link and marked Home or Work; the sign-in address is
+  always Home. Follow-ups work from any of them and are emailed back to the one they came from.
+  A work address's follow-up stores **only the subject and a Gmail link** (Derek's call: work mail can
+  hold customer details), and Markd tells Postie to drop its copy straight away
+  (`DELETE /emails/receiving/{id}`) instead of after 30 days. Every task has `space` (home/work, default
+  home; REST + connector). An All/Home/Work switch, a Work tag and a form field appear only once there's a
+  confirmed work address or a work task. Waiting follow-ups are hidden from the list until due ("Show N
+  email follow-ups waiting") and don't count as "on the list" for the streak. An unknown sender who passes
+  DKIM/DMARC now gets one "not set up" reply a day (max 20 a day overall) rather than silence.
+  Left out on purpose: work hours, muting work pushes, separate settings per side.
 - v88: **Repeats say when they were last done** ("last done 4 days ago" on the row), so a chore
   that has come round early shows it. `Todo.last_done()` walks `spawned_from_id` back past skips;
   `updated_at` stands in for completions before v82 kept `done_at`.
@@ -97,6 +108,9 @@ Recent:
 Deploy runbook: `Web/deploy/README.md`.
 
 ## To Do
+
+- [ ] 6 tests (`test_flexible.py`, `test_suggest.py`) fail when run before 11am Sydney time, when the
+  local and UTC dates differ. They pass with `TZ=UTC`.
 
 - [ ] Done tasks can't be duplicated. Done rows aren't tappable, so there's no way to redo a finished
   task from it. Needs a visible way in, not a hidden tap target.

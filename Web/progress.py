@@ -58,6 +58,9 @@ def list_days(user_id: int, tz, since_local: date, today: date):
     rows = Todo.query.filter(
         Todo.user_id == user_id,
         (Todo.due_at != None) | (Todo.due_on != None),  # noqa: E711
+        # An email follow-up still waiting is hidden from the list, so it can't
+        # be what stops the day being cleared.
+        (Todo.done == True) | (Todo.email_followup == False),  # noqa: E712
         (Todo.done == False) | (Todo.done_at >= since_utc),  # noqa: E712
     ).with_entities(Todo.due_at, Todo.due_on, Todo.created_at, Todo.done, Todo.done_at,
                     Todo.skipped).all()

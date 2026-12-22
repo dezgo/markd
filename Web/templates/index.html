@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/icon-180x180.png') }}?v=6">
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v={{ version }}">
 </head>
-<body>
+<body{% if has_work %} data-has-work{% endif %}>
 
 <header class="app-header">
   <span class="logo">Markd</span>
@@ -34,6 +34,13 @@
   <div id="progress" class="progress-card" aria-live="polite" hidden></div>
 
   <button type="button" id="now-btn" class="now-btn">What can I do now?</button>
+
+  <!-- Home / Work switch: only for someone with a work side (app.js) -->
+  <div id="space-switch" class="space-switch" role="radiogroup" aria-label="Show" hidden>
+    <button type="button" class="space-btn" data-space="all" role="radio">All</button>
+    <button type="button" class="space-btn" data-space="home" role="radio">Home</button>
+    <button type="button" class="space-btn" data-space="work" role="radio">Work</button>
+  </div>
 
   <!-- Filter tabs -->
   <nav class="filter-tabs" aria-label="Filter todos">
@@ -72,6 +79,14 @@
         autocomplete="off"
       >
     </label>
+
+    <div class="form-field" id="new-space-wrap" hidden>
+      <span class="form-label">Home or work</span>
+      <select id="new-space" aria-label="Home or work">
+        <option value="home" selected>Home</option>
+        <option value="work">Work</option>
+      </select>
+    </div>
 
     <div class="form-mode-toggle" role="radiogroup" aria-label="Scheduling">
       <button type="button" class="mode-btn is-on" data-mode="someday" role="radio" aria-checked="true">Someday</button>

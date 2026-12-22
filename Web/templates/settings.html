@@ -54,6 +54,25 @@
     }
     .settings-cta:hover { background: var(--accent-dark, #4f46e5); }
 
+    /* Email addresses */
+    .addr { font-size: 0.92rem; overflow-wrap: anywhere; min-width: 0; }
+    .addr small { display: block; color: #b45309; font-size: 0.8rem; }
+    .addr-row { flex-wrap: wrap; gap: 0.4rem 1rem; }
+    .addr-row .addr { flex: 1 1 210px; }
+    .addr-note { color: var(--muted, #6b7280); font-size: 0.85rem; white-space: nowrap; }
+    .addr-actions { display: flex; gap: 0.4rem; align-items: center; flex-shrink: 0; }
+    .addr-form { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+    .addr-form input { flex: 1 1 180px; min-width: 0; }
+    .addr-form input, .addr-form select {
+      font-size: 1rem; padding: 0.5rem 0.6rem;
+      border: 1px solid var(--border, #e5e7eb); border-radius: 6px; background: #fff;
+    }
+    .addr-btn {
+      font: inherit; font-size: 0.85rem; padding: 0.45rem 0.7rem; cursor: pointer;
+      border: 1px solid var(--border, #e5e7eb); border-radius: 6px; background: #fff; color: var(--text, #111827);
+    }
+    .addr-btn.is-primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
     /* Theme picker */
     .theme-grid { display: flex; gap: 0.65rem; flex-wrap: wrap; }
     .theme-swatch {
@@ -86,6 +105,25 @@
 
 <main class="settings-main">
   <h1 style="font-size: 1.2rem; margin: 0.5rem 0 0;">Settings</h1>
+
+  <section class="settings-card" id="addresses">
+    <h2>Email addresses</h2>
+    <p class="blurb">Send or BCC an email to <strong>3days@{{ followup_domain }}</strong> (or tomorrow@, fri3pm@, 2weeks@…) and it comes back to you then. It works from each address here. For a work address Markd keeps only the subject and a link, never the email itself.</p>
+    <div class="settings-row">
+      <span class="addr">{{ account_email }}</span>
+      <span class="addr-note">Home · sign-in</span>
+    </div>
+    <div id="address-list"></div>
+    <form id="address-form" class="addr-form">
+      <input type="email" id="address-email" placeholder="Add another address" aria-label="Email address" autocomplete="off" required>
+      <select id="address-space" aria-label="Home or work">
+        <option value="work" selected>Work</option>
+        <option value="home">Home</option>
+      </select>
+      <button type="submit" class="addr-btn is-primary">Add</button>
+    </form>
+    <p class="save-status" id="address-status" role="status"></p>
+  </section>
 
   <section class="settings-card">
     <h2>Daily effort target</h2>
@@ -284,6 +322,84 @@
     if (!timeEl.value) return;
     queueSave({ overdue_check_time: timeEl.value });
   });
+
+  // Email addresses. Built with textContent: an address is typed-in text.
+  const addrList = document.getElementById('address-list');
+  const addrStatus = document.getElementById('address-status');
+  const addrEmail = document.getElementById('address-email');
+  const addrSpace = document.getElementById('address-space');
+
+  function addrSay(text, cls = '') {
+    addrStatus.textContent = text;
+    addrStatus.className = 'save-status ' + cls;
+  }
+  async function addrApi(path, method, body) {
+    const res = await fetch('/api/addresses' + path, {
+      method, headers: {'Content-Type': 'application/json'},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((data && data.error) || 'Something went wrong. Please try again.');
+    return data;
+  }
+  function el(tag, props, ...children) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  }
+  async function loadAddresses() {
+    let rows;
+    try { rows = await addrApi('', 'GET'); } catch (err) { addrSay(err.message, 'bad'); return; }
+    addrList.replaceChildren(...rows.map(a => {
+      const label = el('span', { className: 'addr' }, a.email);
+      if (!a.verified) label.append(el('small', {}, 'Waiting for you to confirm: check that inbox'));
+      const actions = el('span', { className: 'addr-actions' });
+      if (a.verified) {
+        const pick = el('select', { ariaLabel: `Home or work for ${a.email}` },
+          el('option', { value: 'home' }, 'Home'), el('option', { value: 'work' }, 'Work'));
+        pick.value = a.space;
+        pick.addEventListener('change', async () => {
+          addrSay('Saving…');
+          try {
+            await addrApi('/' + a.id, 'PATCH', { space: pick.value });
+            addrSay('Saved ✓', 'ok');
+          } catch (err) { addrSay(err.message, 'bad'); loadAddresses(); }
+        });
+        actions.append(pick);
+      } else {
+        const again = el('button', { type: 'button', className: 'addr-btn' }, 'Resend');
+        again.addEventListener('click', () => sendConfirm(a.email, a.space));
+        actions.append(again);
+      }
+      const remove = el('button', { type: 'button', className: 'addr-btn' }, 'Remove');
+      remove.addEventListener('click', async () => {
+        if (!confirm(`Remove ${a.email}? Reminders still waiting from it will go to your main address.`)) return;
+        try {
+          await addrApi('/' + a.id, 'DELETE');
+          addrSay('Removed', 'ok');
+        } catch (err) { addrSay(err.message, 'bad'); }
+        loadAddresses();
+      });
+      actions.append(remove);
+      return el('div', { className: 'settings-row addr-row' }, label, actions);
+    }));
+  }
+  async function sendConfirm(email, space) {
+    addrSay('Sending…');
+    let sent = false;
+    try {
+      await addrApi('', 'POST', { email, space });
+      addrSay(`Confirmation sent to ${email}. Open it and tap the button.`, 'ok');
+      sent = true;
+    } catch (err) { addrSay(err.message, 'bad'); }
+    loadAddresses();
+    return sent;
+  }
+  document.getElementById('address-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (await sendConfirm(addrEmail.value.trim(), addrSpace.value)) addrEmail.value = '';
+  });
+  loadAddresses();
 
   // AI assistants: disconnect revokes that assistant's tokens.
   document.querySelectorAll('[data-disconnect]').forEach(btn => {

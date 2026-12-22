@@ -27,9 +27,11 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v89** (2026-12-23).
+Live at **v90** (2026-12-23).
 
 Recent:
+- v90: adding an address says to check the spam folder too (Derek's first confirmation landed there,
+  with SPF, DKIM and DMARC all passing).
 - v89: **Home and Work.** Settings → Email addresses adds up to 5 more addresses (`UserAddress`,
   `routes/addresses.py`), each confirmed by a link and marked Home or Work; the sign-in address is
   always Home. Follow-ups work from any of them and are emailed back to the one they came from.

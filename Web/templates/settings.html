@@ -352,7 +352,7 @@
     try { rows = await addrApi('', 'GET'); } catch (err) { addrSay(err.message, 'bad'); return; }
     addrList.replaceChildren(...rows.map(a => {
       const label = el('span', { className: 'addr' }, a.email);
-      if (!a.verified) label.append(el('small', {}, 'Waiting for you to confirm: check that inbox'));
+      if (!a.verified) label.append(el('small', {}, 'Waiting for you to confirm: check that inbox, and its spam folder'));
       const actions = el('span', { className: 'addr-actions' });
       if (a.verified) {
         const pick = el('select', { ariaLabel: `Home or work for ${a.email}` },
@@ -389,7 +389,7 @@
     let sent = false;
     try {
       await addrApi('', 'POST', { email, space });
-      addrSay(`Confirmation sent to ${email}. Open it and tap the button.`, 'ok');
+      addrSay(`Confirmation sent to ${email}. Open it and tap the button. Not there? Check your spam folder too.`, 'ok');
       sent = true;
     } catch (err) { addrSay(err.message, 'bad'); }
     loadAddresses();

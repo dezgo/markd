@@ -130,13 +130,15 @@ Deploy runbook: `Web/deploy/README.md`.
 - [ ] Delete the two merged remote branches `restructure/monorepo` and `backend/scaffold`.
 
 - [ ] "What can I do now?" next iterations (deferred from v80): smarter ranking from what's been
-  done recently, splitting big chores into small jobs, and suggest/estimate fields in the AI
-  connector. (Completion-based scheduling and the weekly tally shipped in v82.)
+  done recently, and suggest/estimate fields in the AI connector. (Splitting big chores into small
+  jobs was tried by hand and dropped: it swamped the list, hence Routines.) (Completion-based scheduling and the weekly tally shipped in v82.)
 - [ ] Once answered, a done task's minutes can only be corrected through the API
   (`PATCH minutes_spent`); done rows aren't tappable (same gap as duplicating). Before the tick
   lands, the toast's time pill now covers it (v85).
-- [ ] The streak reminder (v86) has only run in tests: check `/var/log/markd/overdue.log` after the
-  first 18:00 Sydney when a streak is at risk, and that exactly one push arrived.
+- [ ] Routines (v91) have only rolled over in tests. After Sun 3 Jan 2027, check that a missed "Basic
+  clean" (due 27 Dec) shows the new date, once, with nothing added to Done.
+- [ ] "What can I do now?" only goes up to 30 minutes, so the hour-long cleaning routines never come up.
+- [ ] On a phone-width screen the "Repeats" unit dropdown in the edit form runs off the right edge.
 - [ ] Pressing Escape while the tick-off toast's time picker is open undoes the tick (keyboard only).
 
 Deliberately left as-is:

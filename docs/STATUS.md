@@ -27,7 +27,11 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v90** (2026-12-23).
+Live at **v90** (2026-12-23). A follow-up from Derek's work address was tested end to end that day.
+
+The sign-up CAPTCHA (Turnstile) is on since 2026-12-23. It had never been on: both keys in the prod
+`.env` were `""`. The widget is "Markd" in the "Derek" Cloudflare account. On the server, `.env`,
+`markd.db` and `backups/` are readable only by `derek`.
 
 Recent:
 - v90: adding an address says to check the spam folder too (Derek's first confirmation landed there,

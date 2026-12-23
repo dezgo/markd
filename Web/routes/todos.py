@@ -11,6 +11,7 @@ from datetime import date, datetime, timezone
 from flask import Blueprint, abort, jsonify, request
 
 import progress
+import routines
 import scheduling
 import suggest
 from accounts import current_user_id, require_api_key
@@ -84,6 +85,13 @@ def _timer_minutes(started_at, ended_at) -> int:
     return max(1, min(mins, MAX_MINUTES_SPENT))
 
 
+def _check_routine(routine: bool, unit, deadline: bool):
+    if routine and not unit:
+        raise _BadRequest("a routine has to repeat")
+    if routine and deadline:
+        raise _BadRequest("a todo can be a routine or a deadline, not both")
+
+
 def _read_due(data, key_date="due_date", key_time="due_time"):
     """Pull and validate the due pair out of a payload.
 
@@ -141,7 +149,9 @@ def _resolve_due(due_date, due_time, unit, days_csv, tz):
 @bp.route("/todos", methods=["GET"])
 @require_api_key
 def get_todos():
-    todos = Todo.query.filter_by(user_id=current_user_id()).order_by(Todo.created_at.desc()).all()
+    uid = current_user_id()
+    routines.roll_over(uid, _user_tz(uid))
+    todos = Todo.query.filter_by(user_id=uid).order_by(Todo.created_at.desc()).all()
     return jsonify([t.to_dict() for t in todos])
 
 
@@ -163,7 +173,9 @@ def get_suggestions():
     if not 1 <= minutes <= suggest.MAX_ESTIMATE:
         return jsonify({"error": f"minutes must be between 1 and {suggest.MAX_ESTIMATE}"}), 400
 
-    todos = Todo.query.filter_by(user_id=current_user_id(), done=False,
+    uid = current_user_id()
+    routines.roll_over(uid, _user_tz(uid))
+    todos = Todo.query.filter_by(user_id=uid, done=False,
                                  suggest_category=category).all()
     return jsonify([t.to_dict() for t in suggest.eligible(todos, category, minutes)])
 
@@ -192,6 +204,7 @@ def create_for(uid: int, data: dict) -> Todo:
         raise _BadRequest(err)
 
     suggest_fields = _read_suggest(data)
+    _check_routine(bool(data.get("routine")), unit, bool(data.get("deadline")))
 
     tz = _user_tz(uid)
     due_at, due_on = _resolve_due(due_date, due_time, unit, days_csv, tz)
@@ -200,6 +213,7 @@ def create_for(uid: int, data: dict) -> Todo:
         notes=data.get("notes") or None,
         recurrence_interval=interval, recurrence_unit=unit, recurrence_days=days_csv,
         deadline=bool(data.get("deadline")),
+        routine=bool(data.get("routine")),
         space=_read_space(data),
         **suggest_fields,
     )
@@ -256,6 +270,7 @@ def _spawn_next(todo, tz):
         recurrence_unit=todo.recurrence_unit,
         recurrence_days=todo.recurrence_days,
         deadline=todo.deadline,
+        routine=todo.routine,
         space=todo.space,
         # The next instance of an opted-in chore stays opted in.
         suggest_category=todo.suggest_category,
@@ -356,6 +371,17 @@ def update_for(uid: int, todo_id: int, data: dict):
         todo.recurrence_interval = interval
         todo.recurrence_unit = unit
         todo.recurrence_days = days_csv
+
+    if "routine" in data:
+        routine = bool(data["routine"])
+        # Back to an ordinary todo: a time that has already gone by isn't news.
+        if todo.routine and not routine and todo.due_at and todo.due_at <= scheduling.now_utc():
+            todo.notified_at = scheduling.now_utc()
+        todo.routine = routine
+        _check_routine(routine, todo.recurrence_unit, todo.deadline)
+    elif todo.routine:
+        # Something else changed that a routine can't be: it becomes an ordinary todo.
+        todo.routine = bool(todo.recurrence_unit) and not todo.deadline
 
     if "notes" in data:
         todo.notes = data["notes"] or None

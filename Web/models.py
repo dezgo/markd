@@ -146,6 +146,11 @@ class Todo(db.Model):
     # is "ready when you are", never overdue, and its repeat counts from the
     # day it was actually done. Only a deadline todo goes overdue and nags.
     deadline = db.Column(db.Boolean, default=False, nullable=False)
+    # A repeat that matters less than a to-do (cleaning, say). If it isn't done
+    # by the time the next one comes round, it rolls over to that one instead of
+    # waiting (routines.py). It never pushes, never counts as "on the list" for
+    # the streak, and has its own section. Never set together with deadline.
+    routine = db.Column(db.Boolean, default=False, nullable=False)
     # When it was ticked off (UTC) and the minutes of effort it earned, for
     # the daily effort tally (progress.py). Both cleared on untick.
     done_at = db.Column(db.DateTime, nullable=True, index=True)
@@ -204,6 +209,7 @@ class Todo(db.Model):
             "suggest_category": self.suggest_category,
             "estimate_minutes": self.estimate_minutes,
             "deadline": bool(self.deadline),
+            "routine": bool(self.routine),
             "space": self.space or "home",
             # Waiting to be emailed back. The app keeps it out of the list until then.
             "followup": bool(self.email_followup) and not self.done,

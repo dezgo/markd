@@ -27,13 +27,19 @@ Used by Derek and a handful of family members.
 
 ## Current State
 
-Live at **v90** (2026-12-23). A follow-up from Derek's work address was tested end to end that day.
+Live at **v91** (2026-12-23). A follow-up from Derek's work address was tested end to end that day.
 
 The sign-up CAPTCHA (Turnstile) is on since 2026-12-23. It had never been on: both keys in the prod
 `.env` were `""`. The widget is "Markd" in the "Derek" Cloudflare account. On the server, `.env`,
 `markd.db` and `backups/` are readable only by `derek`.
 
 Recent:
+- v91: **Routines.** A repeat can be ticked "Routine" (`Todo.routine`): nice to do, not a must. Missed,
+  it rolls over to its current occurrence by itself (`routines.py`, run whenever todos are read; the
+  same row moves, so nothing piles up). It never pushes, doesn't count as "on the list" for the streak,
+  and sits in its own folded section at the bottom, out of the groups and counts. Minutes still count
+  when it's done. Can't also be a deadline. REST + connector take `routine`. Why: Derek's cleaning
+  chores were swamping his real to-dos and putting him off opening the app.
 - v90: adding an address says to check the spam folder too (Derek's first confirmation landed there,
   with SPF, DKIM and DMARC all passing).
 - v89: **Home and Work.** Settings → Email addresses adds up to 5 more addresses (`UserAddress`,

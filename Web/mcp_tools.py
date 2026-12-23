@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from typing import Any
 
 import progress
+import routines
 import scheduling
 from database import db
 from models import SPACES, Todo, UserSettings
@@ -62,6 +63,11 @@ _FIELDS = {
                  "description": "True only for a real cut-off (a bill, a renewal). Default false: the date "
                                 "is a suggestion, a missed one is 'ready' rather than overdue, and a repeat "
                                 "counts from the day it was done. Only deadlines go overdue and nag."},
+    "routine": {"type": "boolean",
+                "description": "For a repeating chore that matters less than a to-do, such as cleaning. If "
+                               "missed it rolls over to the next occurrence by itself, it never reminds or "
+                               "nags, and it sits in its own section. Needs repeat; can't also be a deadline. "
+                               "Default false."},
     "space": {"type": "string", "enum": list(SPACES),
               "description": "Whether it belongs to the person's home or work life. Default home."},
 }
@@ -127,7 +133,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "markd_update_todo",
         "title": "Update a todo",
         "description": (
-            "Change a todo's title, notes, due date/time, repeat or deadline flag. Only the fields sent change; "
+            "Change a todo's title, notes, due date/time, repeat, deadline or routine flag. Only the fields sent change; "
             "notes replaces the whole note. Send due_date null to clear the date and time."
         ),
         "inputSchema": {
@@ -173,6 +179,7 @@ def _todo_dict(t: Todo, tz) -> dict:
         # Only a deadline can be overdue; a flexible todo past its date is ready.
         "overdue": (not t.done) and bool(t.deadline) and scheduling.is_overdue(t.due_at, t.due_on, tz),
         "ready": (not t.done) and not t.deadline and scheduling.is_overdue(t.due_at, t.due_on, tz),
+        "routine": bool(t.routine),
         "repeat": _repeat_text(t),
         "skipped": bool(t.skipped),
         "space": t.space or "home",
@@ -245,6 +252,7 @@ def _wire_repeat(repeat) -> dict:
 
 def list_todos(uid: int, args: dict) -> dict:
     tz = _user_tz(uid)
+    routines.roll_over(uid, tz)
     q = Todo.query.filter_by(user_id=uid)
     if not args.get("include_done"):
         q = q.filter(Todo.done.is_(False))
@@ -275,7 +283,7 @@ def add_todo(uid: int, args: dict) -> dict:
                     **_todo_dict(t, tz)}
 
     data = {"title": title, "notes": args.get("notes"), "deadline": bool(args.get("deadline")),
-            "space": args.get("space")}
+            "routine": bool(args.get("routine")), "space": args.get("space")}
     data.update(_wire_due(_parse_date(args.get("due_date")), _parse_time(args.get("due_time")), tz))
     if args.get("repeat") is not None:
         data.update(_wire_repeat(args["repeat"]))
@@ -309,7 +317,7 @@ def update_todo(uid: int, args: dict) -> dict:
         raise ToolError("No todo with that id.")
 
     data: dict = {}
-    for key in ("title", "notes", "deadline", "space"):
+    for key in ("title", "notes", "deadline", "routine", "space"):
         if key in args:
             data[key] = args[key]
     if "due_date" in args or "due_time" in args:

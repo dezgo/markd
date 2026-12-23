@@ -34,12 +34,14 @@ def run():
             Todo.notified_at == None,
             Todo.due_at != None,
             Todo.due_at <= now_utc,
+            Todo.routine == False,  # routines never push
         ).all()
 
         # Scheduled-but-not-yet-fired, for context in the log: "0 due" alone
         # cannot be told apart from "nothing is scheduled at all".
         pending = Todo.query.filter(
             Todo.done == False, Todo.notified_at == None, Todo.due_at != None,
+            Todo.routine == False,
         ).count()
         sub_count = PushSubscription.query.count()
         log(f"run: {pending} scheduled, {len(to_notify)} due, {sub_count} sub(s) total")

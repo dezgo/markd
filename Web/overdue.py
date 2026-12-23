@@ -91,6 +91,7 @@ def timed_due_now(user_id: int, now_utc: datetime):
         Todo.notified_at == None,  # noqa: E711
         Todo.due_at != None,  # noqa: E711
         Todo.due_at <= now_utc,
+        Todo.routine == False,  # noqa: E712
     ).order_by(Todo.id).all()
 
 

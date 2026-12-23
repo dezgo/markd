@@ -1329,6 +1329,10 @@ body.form-open .fab { display: none; }
 }
 .todo-group-header.is-ready button:hover { color: var(--accent); }
 
+/* Routines: below everything else, behind a line of their own. */
+.todo-group-header.is-routines { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.todo-routines-note { list-style: none; margin: 0 0 0.5rem; font-size: 0.8rem; color: var(--muted); }
+
 .todo-deadline {
   font-size: 0.72rem;
   font-weight: 600;

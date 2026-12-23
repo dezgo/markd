@@ -12,6 +12,8 @@ const TODAY_GROUPS = new Set(['Overdue', 'Today', 'Ready']);
 // are there when wanted, not a pile on the screen.
 const READY_OPEN_KEY = 'markd_ready_open';
 let readyOpen = localStorage.getItem(READY_OPEN_KEY) === '1';
+const ROUTINES_OPEN_KEY = 'markd_routines_open';
+let routinesOpen = localStorage.getItem(ROUTINES_OPEN_KEY) === '1';
 
 const list = document.getElementById('todo-list');
 const emptyMsg = document.getElementById('empty-msg');
@@ -40,6 +42,7 @@ const fab = document.getElementById('fab');
 const newSuggestCategory = document.getElementById('new-suggest-category');
 const newEstimate = document.getElementById('new-estimate');
 const newDeadline = document.getElementById('new-deadline');
+const newRoutine = document.getElementById('new-routine');
 const newSpace = document.getElementById('new-space');
 
 // Home / Work. Nobody sees it until they have a confirmed work address or a
@@ -83,6 +86,10 @@ function syncSuggestControls() {
   if (newSuggestCategory.value && !newEstimate.value) newEstimate.value = '15';
 }
 newSuggestCategory.addEventListener('change', syncSuggestControls);
+
+// A routine is optional and a deadline isn't, so a todo is never both.
+newRoutine.addEventListener('change', () => { if (newRoutine.checked) newDeadline.checked = false; });
+newDeadline.addEventListener('change', () => { if (newDeadline.checked) newRoutine.checked = false; });
 
 function setFormMode(mode) {
   formMode = mode;
@@ -181,6 +188,8 @@ function syncRecurControls() {
   // next month's instance doesn't pull it back to this month.
   newDueWrap.hidden = unit === 'monthly-lastday';
   newDayTogglesWrap.hidden = !isWeekly;
+  // Only a repeat can roll over to a next one.
+  document.getElementById('new-routine-wrap').hidden = !unit;
   monthlyWeekdayWrap.hidden = !isMonthlyWeekday;
   const intervalInput = recurIntervalRow.querySelector('#new-recur-interval');
   const intervalLabel = recurIntervalRow.querySelector('.form-row-label');
@@ -402,6 +411,9 @@ function render() {
 
   const waiting = visible.filter(isWaiting);
   visible = visible.filter(t => !isWaiting(t));
+  // Routines never mix with to-dos: not in the groups, the counts or "all caught up".
+  const routines = visible.filter(t => t.routine);
+  visible = visible.filter(t => !t.routine);
 
   // Group active by due-date bucket
   const groups = Object.fromEntries(GROUP_ORDER.map(g => [g, []]));
@@ -484,6 +496,25 @@ function render() {
     list.appendChild(toggle);
     if (showWaiting) waiting.forEach(t => list.appendChild(renderTodoItem(t)));
   }
+
+  if (routines.length > 0) {
+    const header = document.createElement('li');
+    header.className = 'todo-group-header is-ready is-routines';
+    header.innerHTML = `<button type="button" aria-expanded="${routinesOpen}">Routines · ${routines.length} <span aria-hidden="true">${routinesOpen ? '▾' : '▸'}</span></button>`;
+    header.querySelector('button').addEventListener('click', () => {
+      routinesOpen = !routinesOpen;
+      localStorage.setItem(ROUTINES_OPEN_KEY, routinesOpen ? '1' : '0');
+      render();
+    });
+    list.appendChild(header);
+    if (routinesOpen) {
+      const note = document.createElement('li');
+      note.className = 'todo-routines-note';
+      note.textContent = 'Nice to do. Miss one and it rolls over by itself.';
+      list.appendChild(note);
+      routines.forEach(t => list.appendChild(renderTodoItem(t)));
+    }
+  }
 }
 
 function escHtml(s) {
@@ -538,6 +569,7 @@ function resetFormFields() {
   newSuggestCategory.value = '';
   newEstimate.value = '';
   newDeadline.checked = false;
+  newRoutine.checked = false;
   newSpace.value = activeSpace() === 'work' ? 'work' : 'home';
   setFormMode('someday');
 }
@@ -586,6 +618,7 @@ function populateFormFromTodo(todo) {
     newEstimate.value = String(todo.estimate_minutes);
   }
   newDeadline.checked = !!todo.deadline;
+  newRoutine.checked = !!todo.routine;
   newSpace.value = todo.space || 'home';
 
   setFormMode(isSomeday(todo) ? 'someday' : 'schedule');
@@ -1172,6 +1205,7 @@ function buildPayload({ forUpdate }) {
 
   // A deadline needs a date to be a deadline; someday tasks never are.
   payload.deadline = formMode === 'schedule' && newDeadline.checked;
+  payload.routine = formMode === 'schedule' && !!newRecurUnit.value && newRoutine.checked;
   payload.space = newSpace.value;
 
   return payload;

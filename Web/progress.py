@@ -49,7 +49,7 @@ def list_days(user_id: int, tz, since_local: date, today: date):
     A task was on the list each day from its due date (or the day it was added,
     if later) up to and including the day it was ticked off or skipped, or up
     to today if it's still open. Ticked off before its date: never due. Tasks
-    with no date (Someday) never count; a deleted task is forgotten.
+    with no date (Someday) and routines never count; a deleted task is forgotten.
 
     A day isn't cleared if anything on it was carried into the next day, is
     still open, or was skipped that day.
@@ -58,6 +58,8 @@ def list_days(user_id: int, tz, since_local: date, today: date):
     rows = Todo.query.filter(
         Todo.user_id == user_id,
         (Todo.due_at != None) | (Todo.due_on != None),  # noqa: E711
+        # Routines are optional, so they can't make a day busy or stop it being cleared.
+        Todo.routine == False,  # noqa: E712
         # An email follow-up still waiting is hidden from the list, so it can't
         # be what stops the day being cleared.
         (Todo.done == True) | (Todo.email_followup == False),  # noqa: E712
